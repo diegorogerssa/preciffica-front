@@ -16,18 +16,18 @@ function Layout() {
     ];
 
     return (
-        <div className="flex h-screen bg-slate-50">
+        <div className="app-shell">
             {/* Sidebar */}
-            <aside className="w-64 bg-emerald-600 text-white flex flex-col">
+            <aside className="sidebar">
                 {/* Logo */}
-                <div className="p-6 border-b border-emerald-500">
-                    <h1 className="text-2xl font-bold">PrecificaChefe</h1>
-                    <p className="text-emerald-100 text-sm mt-1">Gestão Inteligente</p>
+                <div className="sidebar-header">
+                    <h1 className="sidebar-title">Preciffica</h1>
+                    <p className="sidebar-subtitle">Gestão Inteligente</p>
                 </div>
 
                 {/* Navigation */}
-                <nav className="flex-1 p-4">
-                    <ul className="space-y-2">
+                <nav className="sidebar-nav">
+                    <ul className="nav-list">
                         {navItems.map((item) => {
                             const Icon = item.icon;
                             const active = isActive(item.path);
@@ -36,13 +36,10 @@ function Layout() {
                                 <li key={item.path}>
                                     <Link
                                         to={item.path}
-                                        className={`flex items-center gap-3 px-4 py-3 rounded-lg transition-all ${active
-                                                ? 'bg-emerald-700 text-white shadow-lg'
-                                                : 'text-emerald-100 hover:bg-emerald-500 hover:text-white'
-                                            }`}
+                                        className={`nav-link ${active ? 'active' : ''}`}
                                     >
                                         <Icon size={20} />
-                                        <span className="font-medium">{item.label}</span>
+                                        <span>{item.label}</span>
                                     </Link>
                                 </li>
                             );
