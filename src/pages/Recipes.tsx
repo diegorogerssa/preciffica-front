@@ -1,16 +1,16 @@
 import { useState, useEffect } from 'react';
-import { api } from '../services/api';
+import { api, type Product, type Recipe, type RecipePricingResult } from '../services/api';
 
 function Recipes() {
-    const [recipes, setRecipes] = useState<any[]>([]);
-    const [products, setProducts] = useState<any[]>([]);
+    const [recipes, setRecipes] = useState<Recipe[]>([]);
+    const [products, setProducts] = useState<Product[]>([]);
     const [loading, setLoading] = useState(true);
     const [showForm, setShowForm] = useState(false);
     const [showProductModal, setShowProductModal] = useState(false);
-    const [editingRecipe, setEditingRecipe] = useState<any>(null);
+    const [editingRecipe, setEditingRecipe] = useState<Recipe | null>(null);
     const [formData, setFormData] = useState({ name: '', cost: 0 });
-    const [selectedIngredients, setSelectedIngredients] = useState<any[]>([]);
-    const [pricing, setPricing] = useState<any>(null);
+    const [selectedIngredients, setSelectedIngredients] = useState<{ productId: number; quantity: number }[]>([]);
+    const [pricing, setPricing] = useState<RecipePricingResult | null>(null);
 
     // New product form
     const [newProductData, setNewProductData] = useState({

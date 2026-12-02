@@ -1,11 +1,11 @@
 import { useState, useEffect } from 'react';
-import { api } from '../services/api';
+import { api, type Product } from '../services/api';
 
 function Products() {
-    const [products, setProducts] = useState<any[]>([]);
+    const [products, setProducts] = useState<Product[]>([]);
     const [loading, setLoading] = useState(true);
     const [showForm, setShowForm] = useState(false);
-    const [editingProduct, setEditingProduct] = useState<any>(null);
+    const [editingProduct, setEditingProduct] = useState<Product | null>(null);
     const [formData, setFormData] = useState({
         name: '',
         packageQuantity: 0,
@@ -48,7 +48,7 @@ function Products() {
         }
     };
 
-    const handleEdit = (product: any) => {
+    const handleEdit = (product: Product) => {
         setEditingProduct(product);
         setFormData({
             name: product.name,

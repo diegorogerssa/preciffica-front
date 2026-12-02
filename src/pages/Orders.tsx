@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react';
-import { api } from '../services/api';
+import { api, type Order } from '../services/api';
 
 function Orders() {
-    const [orders, setOrders] = useState<any[]>([]);
+    const [orders, setOrders] = useState<Order[]>([]);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {

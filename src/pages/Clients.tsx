@@ -1,11 +1,11 @@
 import { useState, useEffect } from 'react';
-import { api } from '../services/api';
+import { api, type Client } from '../services/api';
 
 function Clients() {
-    const [clients, setClients] = useState<any[]>([]);
+    const [clients, setClients] = useState<Client[]>([]);
     const [loading, setLoading] = useState(true);
     const [showForm, setShowForm] = useState(false);
-    const [editingClient, setEditingClient] = useState<any>(null);
+    const [editingClient, setEditingClient] = useState<Client | null>(null);
     const [formData, setFormData] = useState({
         name: '',
         email: '',
@@ -45,7 +45,7 @@ function Clients() {
         }
     };
 
-    const handleEdit = (client: any) => {
+    const handleEdit = (client: Client) => {
         setEditingClient(client);
         setFormData({
             name: client.name,
