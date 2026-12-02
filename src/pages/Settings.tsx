@@ -16,12 +16,11 @@ function Settings() {
 
     const loadSettings = async () => {
         try {
-            const response = await fetch('http://localhost:5005/api/settings');
-            const data = await response.json();
-            if (data.isSuccess) {
+            const response = await api.getSettings();
+            if (response.isSuccess && response.data) {
                 setSettings({
-                    companyProfitPercentage: data.data.companyProfitPercentage,
-                    salaryProfitPercentage: data.data.salaryProfitPercentage
+                    companyProfitPercentage: response.data.companyProfitPercentage,
+                    salaryProfitPercentage: response.data.salaryProfitPercentage
                 });
             }
         } catch (error) {
@@ -34,13 +33,8 @@ function Settings() {
     const handleSave = async () => {
         setSaving(true);
         try {
-            const response = await fetch('http://localhost:5005/api/settings', {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(settings)
-            });
-            const data = await response.json();
-            if (data.isSuccess) {
+            const response = await api.updateSettings(settings);
+            if (response.isSuccess) {
                 alert('Configurações salvas com sucesso!');
             }
         } catch (error) {
