@@ -1,4 +1,4 @@
-const API_BASE_URL = 'http://localhost:5005/api';
+const API_BASE_URL = `${import.meta.env.VITE_API_URL || 'http://localhost:5005'}/api`;
 
 export interface DashboardMetrics {
     totalRevenue: number;
@@ -24,11 +24,13 @@ class ApiService {
             },
         });
 
-        if (!response.ok) {
-            throw new Error(`HTTP error! status: ${response.status}`);
+        const payload = await response.json().catch(() => null);
+
+        if (!response.ok || (payload && payload.isSuccess === false)) {
+            throw new Error(payload?.message || `HTTP error! status: ${response.status}`);
         }
 
-        return response.json();
+        return payload;
     }
 
     // Dashboard
@@ -148,6 +150,18 @@ class ApiService {
     async deleteClient(id: number) {
         return this.request<boolean>(`/clients/${id}`, {
             method: 'DELETE',
+        });
+    }
+
+    // Settings
+    async getSettings() {
+        return this.request<{ id?: number; companyProfitPercentage: number; salaryProfitPercentage: number }>('/settings');
+    }
+
+    async updateSettings(data: { companyProfitPercentage: number; salaryProfitPercentage: number }) {
+        return this.request<boolean>('/settings', {
+            method: 'PUT',
+            body: JSON.stringify(data),
         });
     }
 }
