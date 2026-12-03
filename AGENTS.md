@@ -5,7 +5,7 @@ O **Preciffica** é uma aplicação web para substituir e simplificar planilhas 
 
 ## Stack & Arquitetura
 - **Framework**: React 19 + TypeScript + Vite
-- **Estilização**: CSS puro (`src/index.css`) com variáveis CSS + `lucide-react`
+- **Estilização**: Mantine (`@mantine/core`, `@mantine/hooks`) com tema esmeralda (`#059669`) + CSS puro (`src/index.css`) + `lucide-react`
 - **Roteamento e Gráficos**: `react-router-dom` e `recharts`
 - **Páginas**: `src/pages/` (`Dashboard.tsx`, `Products.tsx`, `Recipes.tsx`, `Orders.tsx`, `Clients.tsx`, `Settings.tsx`)
 - **Serviços**: `src/services/api.ts` (comunicação com o backend `preciffica-back`)

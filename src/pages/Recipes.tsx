@@ -1,35 +1,52 @@
 import { useState, useEffect } from 'react';
-import { api, type Product, type Recipe, type RecipePricingResult } from '../services/api';
+import {
+    Button, Card, SimpleGrid, Group, Stack, Text, Title, Box, Badge,
+    Modal, TextInput, NumberInput, Textarea, Grid, Divider, Select, Table, ActionIcon
+} from '@mantine/core';
+import { Plus, ChevronLeft, Save, Trash2, Sparkles } from 'lucide-react';
+import { api, type Product, type Recipe } from '../services/api';
+
+interface SelectedIngredient {
+    productId: number;
+    quantity: number;
+}
 
 function Recipes() {
     const [recipes, setRecipes] = useState<Recipe[]>([]);
     const [products, setProducts] = useState<Product[]>([]);
     const [loading, setLoading] = useState(true);
-    const [showForm, setShowForm] = useState(false);
-    const [showProductModal, setShowProductModal] = useState(false);
-    const [editingRecipe, setEditingRecipe] = useState<Recipe | null>(null);
-    const [formData, setFormData] = useState({ name: '', cost: 0 });
-    const [selectedIngredients, setSelectedIngredients] = useState<{ productId: number; quantity: number }[]>([]);
-    const [pricing, setPricing] = useState<RecipePricingResult | null>(null);
 
-    // New product form
-    const [newProductData, setNewProductData] = useState({
-        name: '',
-        packageQuantity: 0,
-        price: 0,
-        supplier: '',
-        unit: 'g'
-    });
+    // View mode: catalog | create
+    const [isCreating, setIsCreating] = useState(false);
+    const [saving, setSaving] = useState(false);
+
+    // Detail modal
+    const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
+
+    // Create form
+    const [name, setName] = useState('');
+    const [finalWeight, setFinalWeight] = useState(0);
+    const [fixedCostsPct, setFixedCostsPct] = useState(10);
+    const [variableCostsPct, setVariableCostsPct] = useState(5);
+    const [cardFeePct, setCardFeePct] = useState(2);
+    const [platformFeePct, setPlatformFeePct] = useState(12);
+    const [finalPriceInput, setFinalPriceInput] = useState(0);
+    const [description, setDescription] = useState('');
+    const [selectedIngredients, setSelectedIngredients] = useState<SelectedIngredient[]>([]);
+    const [addingProductId, setAddingProductId] = useState<string | null>(null);
 
     useEffect(() => {
-        loadRecipes();
-        loadProducts();
+        loadData();
     }, []);
 
-    const loadRecipes = async () => {
+    const loadData = async () => {
         try {
-            const response = await api.getRecipes();
-            if (response.isSuccess) setRecipes(response.data);
+            const [recipesRes, productsRes] = await Promise.all([
+                api.getRecipes(),
+                api.getProducts(),
+            ]);
+            if (recipesRes.isSuccess && recipesRes.data) setRecipes(recipesRes.data);
+            if (productsRes.isSuccess && productsRes.data) setProducts(productsRes.data);
         } catch (error) {
             console.error('Error loading recipes:', error);
         } finally {
@@ -37,404 +54,415 @@ function Recipes() {
         }
     };
 
-    const loadProducts = async () => {
-        try {
-            const response = await api.getProducts();
-            if (response.isSuccess) setProducts(response.data);
-        } catch (error) {
-            console.error('Error loading products:', error);
+    const baseCost = selectedIngredients.reduce((acc, ing) => {
+        const prod = products.find((p) => p.id === ing.productId);
+        if (!prod || prod.packageQuantity <= 0) return acc;
+        return acc + (prod.price / prod.packageQuantity) * ing.quantity;
+    }, 0);
+
+    const internalTaxesPct = fixedCostsPct + variableCostsPct;
+    const taxesAmount = baseCost * (internalTaxesPct / 100);
+    const costWithTaxes = baseCost + taxesAmount;
+    const profitMarginPct = 35;
+    const suggestedPrice = costWithTaxes * (1 + profitMarginPct / 100);
+    const activeFinalPrice = finalPriceInput > 0 ? finalPriceInput : suggestedPrice;
+    const companyProfit = activeFinalPrice * 0.2;
+    const salaryProfit = Math.max(0, activeFinalPrice - costWithTaxes - companyProfit);
+    const pricePerKg = finalWeight > 0 ? (activeFinalPrice / finalWeight) * 1000 : 0;
+
+    const handleAddIngredient = (productIdStr: string | null) => {
+        if (!productIdStr) return;
+        const pid = Number(productIdStr);
+        if (selectedIngredients.some((i) => i.productId === pid)) return;
+        setSelectedIngredients([...selectedIngredients, { productId: pid, quantity: 100 }]);
+        setAddingProductId(null);
+    };
+
+    const handleSaveRecipe = async () => {
+        if (!name.trim()) {
+            alert('Informe o nome da receita.');
+            return;
         }
-    };
-
-    const calculateTotalCost = () => {
-        return selectedIngredients.reduce((total, ing) => {
-            const product = products.find(p => p.id === ing.productId);
-            if (product) {
-                const costPerGram = product.price / product.packageQuantity;
-                return total + (costPerGram * ing.quantity);
-            }
-            return total;
-        }, 0);
-    };
-
-    const calculatePricing = async (cost: number) => {
+        setSaving(true);
         try {
-            const response = await api.calculatePricing(cost, 30);
-            if (response.isSuccess) setPricing(response.data);
-        } catch (error) {
-            console.error('Error calculating pricing:', error);
-        }
-    };
-
-    const handleAddIngredient = (productId: number) => {
-        if (!selectedIngredients.find(i => i.productId === productId)) {
-            setSelectedIngredients([...selectedIngredients, { productId, quantity: 100 }]);
-        }
-    };
-
-    const handleRemoveIngredient = (productId: number) => {
-        setSelectedIngredients(selectedIngredients.filter(i => i.productId !== productId));
-    };
-
-    const handleQuantityChange = (productId: number, quantity: number) => {
-        setSelectedIngredients(selectedIngredients.map(i =>
-            i.productId === productId ? { ...i, quantity } : i
-        ));
-    };
-
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
-        const totalCost = calculateTotalCost();
-        try {
-            if (editingRecipe) {
-                await api.updateRecipe(editingRecipe.id, { ...formData, cost: totalCost });
-            } else {
-                await api.createRecipe({ ...formData, cost: totalCost });
-            }
-            setShowForm(false);
-            setEditingRecipe(null);
-            setFormData({ name: '', cost: 0 });
+            await api.createRecipe({
+                name,
+                cost: Number(baseCost.toFixed(2)),
+            });
+            setName('');
+            setFinalWeight(0);
+            setFinalPriceInput(0);
+            setDescription('');
             setSelectedIngredients([]);
-            setPricing(null);
-            loadRecipes();
+            setIsCreating(false);
+            await loadData();
         } catch (error) {
             console.error('Error saving recipe:', error);
+            alert('Erro ao salvar receita.');
+        } finally {
+            setSaving(false);
         }
     };
 
-    const handleCreateProduct = async (e: React.FormEvent) => {
-        e.preventDefault();
+    const handleDeleteRecipe = async (id: number) => {
+        if (!confirm('Deseja realmente excluir esta receita?')) return;
         try {
-            await api.createProduct(newProductData);
-            setShowProductModal(false);
-            setNewProductData({ name: '', packageQuantity: 0, price: 0, supplier: '', unit: 'g' });
-            loadProducts();
+            await api.deleteRecipe(id);
+            setSelectedRecipe(null);
+            await loadData();
         } catch (error) {
-            console.error('Error creating product:', error);
+            console.error('Error deleting recipe:', error);
+            alert('Erro ao excluir receita.');
         }
     };
 
-    const handleDelete = async (id: number) => {
-        if (confirm('Deletar esta receita?')) {
-            try {
-                await api.deleteRecipe(id);
-                loadRecipes();
-            } catch (error) {
-                console.error('Error deleting recipe:', error);
-            }
-        }
-    };
+    if (loading) {
+        return <Text ta="center" py="xl" c="dimmed">Carregando receitas...</Text>;
+    }
 
-    useEffect(() => {
-        if (selectedIngredients.length > 0) {
-            const cost = calculateTotalCost();
-            setFormData(prev => ({ ...prev, cost }));
-            if (cost > 0) calculatePricing(cost);
-        }
-    }, [selectedIngredients]);
+    if (isCreating) {
+        return (
+            <Stack gap="lg">
+                <Group justify="space-between" align="center">
+                    <Group gap="sm">
+                        <Button
+                            variant="subtle"
+                            color="gray"
+                            leftSection={<ChevronLeft size={16} />}
+                            onClick={() => setIsCreating(false)}
+                        >
+                            Voltar
+                        </Button>
+                        <Text fw={700} size="lg">Nova Ficha Técnica</Text>
+                    </Group>
+                    <Group>
+                        <Button variant="default" onClick={() => setIsCreating(false)} disabled={saving}>
+                            Cancelar
+                        </Button>
+                        <Button leftSection={<Save size={16} />} onClick={handleSaveRecipe} loading={saving}>
+                            Salvar Receita
+                        </Button>
+                    </Group>
+                </Group>
 
-    if (loading) return <div style={{ textAlign: 'center', padding: '40px' }}>Carregando...</div>;
+                <Grid>
+                    <Grid.Col span={{ base: 12, md: 8 }}>
+                        <Stack gap="md">
+                            <Card withBorder radius="md" p="lg">
+                                <Text fw={700} size="sm" mb="md">1. Definição & Custos Específicos</Text>
+                                <Stack gap="sm">
+                                    <TextInput
+                                        label="Nome da Receita"
+                                        placeholder="Ex: Bolo de Cenoura"
+                                        required
+                                        value={name}
+                                        onChange={(e) => setName(e.currentTarget.value)}
+                                    />
+                                    <NumberInput
+                                        label="Peso Final (g)"
+                                        min={0}
+                                        maw={220}
+                                        value={finalWeight}
+                                        onChange={(val) => setFinalWeight(Number(val) || 0)}
+                                    />
+                                    <Divider my="xs" />
+                                    <Text fw={600} size="xs" c="dimmed">% Taxas & Impostos da Receita</Text>
+                                    <SimpleGrid cols={2}>
+                                        <NumberInput
+                                            label="Custos Fixos/Impostos (%)"
+                                            value={fixedCostsPct}
+                                            onChange={(val) => setFixedCostsPct(Number(val) || 0)}
+                                        />
+                                        <NumberInput
+                                            label="Custos Variáveis (%)"
+                                            value={variableCostsPct}
+                                            onChange={(val) => setVariableCostsPct(Number(val) || 0)}
+                                        />
+                                        <NumberInput
+                                            label="Taxa Cartão Prevista (%)"
+                                            value={cardFeePct}
+                                            onChange={(val) => setCardFeePct(Number(val) || 0)}
+                                        />
+                                        <NumberInput
+                                            label="Taxa Plataforma Prevista (%)"
+                                            value={platformFeePct}
+                                            onChange={(val) => setPlatformFeePct(Number(val) || 0)}
+                                        />
+                                    </SimpleGrid>
+                                </Stack>
+                            </Card>
+
+                            <Card withBorder radius="md" p="lg">
+                                <Group justify="space-between" mb="md">
+                                    <Text fw={700} size="sm">2. Ingredientes (Custo)</Text>
+                                    <Select
+                                        placeholder="+ Adicionar"
+                                        size="xs"
+                                        w={200}
+                                        data={products
+                                            .filter((p) => !selectedIngredients.some((i) => i.productId === p.id))
+                                            .map((p) => ({ value: String(p.id), label: p.name }))}
+                                        value={addingProductId}
+                                        onChange={handleAddIngredient}
+                                    />
+                                </Group>
+
+                                <Table verticalSpacing="xs">
+                                    <Table.Thead>
+                                        <Table.Tr>
+                                            <Table.Th>Item</Table.Th>
+                                            <Table.Th>Qtd</Table.Th>
+                                            <Table.Th>Custo</Table.Th>
+                                            <Table.Th />
+                                        </Table.Tr>
+                                    </Table.Thead>
+                                    <Table.Tbody>
+                                        {selectedIngredients.map((ing) => {
+                                            const prod = products.find((p) => p.id === ing.productId);
+                                            const cost = prod && prod.packageQuantity > 0
+                                                ? (prod.price / prod.packageQuantity) * ing.quantity
+                                                : 0;
+                                            return (
+                                                <Table.Tr key={ing.productId}>
+                                                    <Table.Td>{prod?.name || 'Ingrediente'}</Table.Td>
+                                                    <Table.Td>
+                                                        <NumberInput
+                                                            size="xs"
+                                                            w={90}
+                                                            min={1}
+                                                            value={ing.quantity}
+                                                            onChange={(val) =>
+                                                                setSelectedIngredients((prev) =>
+                                                                    prev.map((i) =>
+                                                                        i.productId === ing.productId
+                                                                            ? { ...i, quantity: Number(val) || 0 }
+                                                                            : i
+                                                                    )
+                                                                )
+                                                            }
+                                                        />
+                                                    </Table.Td>
+                                                    <Table.Td>R$ {cost.toFixed(2)}</Table.Td>
+                                                    <Table.Td>
+                                                        <ActionIcon
+                                                            variant="subtle"
+                                                            color="red"
+                                                            onClick={() =>
+                                                                setSelectedIngredients((prev) =>
+                                                                    prev.filter((i) => i.productId !== ing.productId)
+                                                                )
+                                                            }
+                                                        >
+                                                            <Trash2 size={14} />
+                                                        </ActionIcon>
+                                                    </Table.Td>
+                                                </Table.Tr>
+                                            );
+                                        })}
+                                    </Table.Tbody>
+                                </Table>
+                                <Group justify="flex-end" mt="md">
+                                    <Text size="xs" fw={700} c="dimmed">CUSTO BASE TOTAL:</Text>
+                                    <Text size="sm" fw={700} c="emerald.7">R$ {baseCost.toFixed(2)}</Text>
+                                </Group>
+                            </Card>
+
+                            <Card withBorder radius="md" p="lg">
+                                <Group justify="space-between" mb="sm">
+                                    <Group gap={6}>
+                                        <Sparkles size={16} color="#7c3aed" />
+                                        <Text fw={700} size="sm">Marketing & IA</Text>
+                                    </Group>
+                                    <Button
+                                        variant="light"
+                                        color="violet"
+                                        size="xs"
+                                        onClick={() =>
+                                            setDescription(`${name || 'Receita'} artesanal preparada com ingredientes selecionados.`)
+                                        }
+                                    >
+                                        Gerar Descrição
+                                    </Button>
+                                </Group>
+                                <Textarea
+                                    label="Descrição Cardápio"
+                                    placeholder="Descrição atraente para o cliente final..."
+                                    value={description}
+                                    onChange={(e) => setDescription(e.currentTarget.value)}
+                                />
+                            </Card>
+                        </Stack>
+                    </Grid.Col>
+
+                    <Grid.Col span={{ base: 12, md: 4 }}>
+                        <Stack gap="md">
+                            <Card withBorder radius="md" p={0} style={{ overflow: 'hidden' }}>
+                                <Box bg="#0f172a" c="white" p="md">
+                                    <Text fw={700} size="sm">Precificação</Text>
+                                </Box>
+                                <Stack gap="sm" p="md">
+                                    <Text size="xs" fw={700} c="dimmed">1. COMPOSIÇÃO DE CUSTO</Text>
+                                    <Group justify="space-between">
+                                        <Text size="xs">Custo Insumos (Base)</Text>
+                                        <Text size="xs" fw={600}>R$ {baseCost.toFixed(2)}</Text>
+                                    </Group>
+                                    <Group justify="space-between">
+                                        <Text size="xs">Impostos/C.Fixos (+{internalTaxesPct}%)</Text>
+                                        <Text size="xs" c="red.6">+ R$ {taxesAmount.toFixed(2)}</Text>
+                                    </Group>
+                                    <Group justify="space-between">
+                                        <Text size="sm" fw={700}>Custo Com Impostos</Text>
+                                        <Text size="sm" fw={700}>R$ {costWithTaxes.toFixed(2)}</Text>
+                                    </Group>
+
+                                    <Divider my={4} />
+                                    <Text size="xs" fw={700} c="dimmed">2. VALOR DE VENDA</Text>
+                                    <Box className="info-box-green">
+                                        <Group justify="space-between" mb={6}>
+                                            <Text size="xs">Sugerido (Lucro {profitMarginPct}%)</Text>
+                                            <Text size="xs" fw={700}>R$ {suggestedPrice.toFixed(2)}</Text>
+                                        </Group>
+                                        <NumberInput
+                                            label="PREÇO FINAL (R$)"
+                                            decimalScale={2}
+                                            fixedDecimalScale
+                                            min={0}
+                                            value={finalPriceInput}
+                                            onChange={(val) => setFinalPriceInput(Number(val) || 0)}
+                                        />
+                                    </Box>
+
+                                    <Divider my={4} />
+                                    <Text size="xs" fw={700} c="dimmed">3. DISTRIBUIÇÃO DO LUCRO</Text>
+                                    <Group justify="space-between">
+                                        <Text size="xs">Lucro Empresa (20%)</Text>
+                                        <Text size="xs" fw={600} c="blue.6">R$ {companyProfit.toFixed(2)}</Text>
+                                    </Group>
+                                    <Group justify="space-between">
+                                        <Text size="xs">Lucro Salário (Restante)</Text>
+                                        <Text size="xs" fw={600} c="emerald.7">R$ {salaryProfit.toFixed(2)}</Text>
+                                    </Group>
+                                </Stack>
+                            </Card>
+
+                            <Box className="card-dark">
+                                <Text size="xs" fw={700} c="gray.4" mb="xs">INDICADORES</Text>
+                                <Group justify="space-between">
+                                    <Box>
+                                        <Text size="xs" c="gray.4">Preço por Kg</Text>
+                                        <Text fw={700} size="lg" c="emerald.4">R$ {pricePerKg.toFixed(2)}</Text>
+                                    </Box>
+                                    <Box>
+                                        <Text size="xs" c="gray.4">Peso Total</Text>
+                                        <Text fw={700} size="lg">{finalWeight} g</Text>
+                                    </Box>
+                                </Group>
+                            </Box>
+                        </Stack>
+                    </Grid.Col>
+                </Grid>
+            </Stack>
+        );
+    }
 
     return (
-        <div>
-            {/* Header */}
-            <div style={{ marginBottom: '32px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div>
-                        <h1 style={{ fontSize: '28px', fontWeight: '700', color: '#111827', margin: 0 }}>
-                            Receitas
-                        </h1>
-                        <p style={{ color: '#6b7280', marginTop: '4px' }}>
-                            Crie receitas selecionando ingredientes e calcule preços automaticamente.
-                        </p>
-                    </div>
-                    <button onClick={() => setShowForm(!showForm)} className="btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span style={{ fontSize: '18px' }}>+</span>
-                        <span>{showForm ? 'Cancelar' : 'Nova Receita'}</span>
-                    </button>
-                </div>
-            </div>
+        <Stack gap="lg">
+            <Group justify="space-between" align="center">
+                <Box>
+                    <Title order={2}>Catálogo de Receitas</Title>
+                    <Text size="sm" c="dimmed">Gerencie suas fichas técnicas e precificação.</Text>
+                </Box>
+                <Button leftSection={<Plus size={16} />} onClick={() => setIsCreating(true)}>
+                    Nova Receita
+                </Button>
+            </Group>
 
-            {/* Recipe Form */}
-            {showForm && (
-                <div style={{ backgroundColor: 'white', padding: '24px', borderRadius: '12px', marginBottom: '24px', boxShadow: '0 1px 3px rgba(0, 0, 0, 0.1)' }}>
-                    <h3 style={{ marginBottom: '20px', fontSize: '18px', fontWeight: '600' }}>
-                        {editingRecipe ? 'Editar Receita' : 'Nova Receita'}
-                    </h3>
-                    <form onSubmit={handleSubmit}>
-                        <div style={{ marginBottom: '20px' }}>
-                            <label style={{ display: 'block', marginBottom: '6px', fontSize: '14px', fontWeight: '500', color: '#374151' }}>
-                                Nome da Receita
-                            </label>
-                            <input
-                                type="text"
-                                value={formData.name}
-                                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                                required
-                                style={{ width: '100%' }}
-                                placeholder="Ex: Bolo de Chocolate"
-                            />
-                        </div>
+            {recipes.length === 0 ? (
+                <Card withBorder radius="md" p="xl">
+                    <Text ta="center" c="dimmed">Nenhuma receita cadastrada.</Text>
+                </Card>
+            ) : (
+                <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="md">
+                    {recipes.map((recipe) => {
+                        const sellPrice = recipe.finalPrice || recipe.suggestedPrice || recipe.cost || 0;
+                        const margin = sellPrice > 0
+                            ? Math.round(((sellPrice - (recipe.cost || 0)) / sellPrice) * 100)
+                            : 0;
 
-                        {/* Ingredients Section */}
-                        <div style={{ marginBottom: '20px' }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-                                <label style={{ fontSize: '14px', fontWeight: '500', color: '#374151' }}>
-                                    Ingredientes
-                                </label>
-                                <button
-                                    type="button"
-                                    onClick={() => setShowProductModal(true)}
-                                    style={{ fontSize: '13px', color: '#059669', background: 'none', border: 'none', cursor: 'pointer', textDecoration: 'underline' }}
-                                >
-                                    + Adicionar novo ingrediente
-                                </button>
-                            </div>
-
-                            <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr auto', gap: '12px', marginBottom: '12px' }}>
-                                {selectedIngredients.map((ing) => {
-                                    const product = products.find(p => p.id === ing.productId);
-                                    return (
-                                        <div key={ing.productId} style={{ display: 'contents' }}>
-                                            <div style={{ padding: '8px 12px', backgroundColor: '#f9fafb', borderRadius: '6px', fontSize: '14px' }}>
-                                                {product?.name}
-                                            </div>
-                                            <input
-                                                type="number"
-                                                value={ing.quantity}
-                                                onChange={(e) => handleQuantityChange(ing.productId, parseInt(e.target.value))}
-                                                placeholder="Quantidade (g)"
-                                                style={{ padding: '8px 12px' }}
-                                            />
-                                            <button
-                                                type="button"
-                                                onClick={() => handleRemoveIngredient(ing.productId)}
-                                                className="btn-danger"
-                                                style={{ padding: '8px 12px' }}
-                                            >
-                                                Remover
-                                            </button>
-                                        </div>
-                                    );
-                                })}
-                            </div>
-
-                            <select
-                                onChange={(e) => {
-                                    if (e.target.value) {
-                                        handleAddIngredient(parseInt(e.target.value));
-                                        e.target.value = '';
-                                    }
-                                }}
-                                style={{ width: '100%', padding: '10px 12px' }}
+                        return (
+                            <Card
+                                key={recipe.id}
+                                withBorder
+                                radius="md"
+                                p="lg"
+                                style={{ cursor: 'pointer' }}
+                                onClick={() => setSelectedRecipe(recipe)}
                             >
-                                <option value="">Selecione um ingrediente...</option>
-                                {products.filter(p => !selectedIngredients.find(i => i.productId === p.id)).map(product => (
-                                    <option key={product.id} value={product.id}>
-                                        {product.name} - R$ {product.price.toFixed(2)} / {product.packageQuantity}g
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-
-                        {/* Pricing Display */}
-                        {pricing && selectedIngredients.length > 0 && (
-                            <div style={{ padding: '16px', backgroundColor: '#f0fdf4', borderRadius: '8px', marginBottom: '20px' }}>
-                                <h4 style={{ marginBottom: '12px', color: '#059669' }}>Cálculo de Preço</h4>
-                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '16px' }}>
-                                    <div>
-                                        <div style={{ fontSize: '12px', color: '#6b7280' }}>Custo Total</div>
-                                        <div style={{ fontSize: '18px', fontWeight: '600', color: '#111827' }}>R$ {pricing.cost.toFixed(2)}</div>
-                                    </div>
-                                    <div>
-                                        <div style={{ fontSize: '12px', color: '#6b7280' }}>Margem (30%)</div>
-                                        <div style={{ fontSize: '18px', fontWeight: '600', color: '#111827' }}>R$ {pricing.margin.toFixed(2)}</div>
-                                    </div>
-                                    <div>
-                                        <div style={{ fontSize: '12px', color: '#6b7280' }}>Preço Sugerido</div>
-                                        <div style={{ fontSize: '20px', fontWeight: '700', color: '#059669' }}>R$ {pricing.suggestedPrice.toFixed(2)}</div>
-                                    </div>
-                                </div>
-                            </div>
-                        )}
-
-                        <div style={{ display: 'flex', gap: '12px' }}>
-                            <button type="submit" className="btn-primary" disabled={selectedIngredients.length === 0}>
-                                {editingRecipe ? 'Atualizar' : 'Criar Receita'}
-                            </button>
-                            <button type="button" onClick={() => {
-                                setShowForm(false);
-                                setEditingRecipe(null);
-                                setFormData({ name: '', cost: 0 });
-                                setSelectedIngredients([]);
-                                setPricing(null);
-                            }} className="btn-secondary">
-                                Cancelar
-                            </button>
-                        </div>
-                    </form>
-                </div>
+                                <Group justify="space-between" align="flex-start" mb="xs">
+                                    <Box>
+                                        <Text fw={700} size="md">{recipe.name}</Text>
+                                        <Text size="xs" c="dimmed">Ficha Técnica #{recipe.id}</Text>
+                                    </Box>
+                                    <Badge color="emerald" variant="light" size="lg">
+                                        R$ {sellPrice.toFixed(2)}
+                                    </Badge>
+                                </Group>
+                                <Divider my="sm" />
+                                <Group justify="space-between">
+                                    <Box>
+                                        <Text size="xs" c="dimmed">Custo Insumos</Text>
+                                        <Text fw={600} size="sm">R$ {(recipe.cost || 0).toFixed(2)}</Text>
+                                    </Box>
+                                    <Box style={{ textAlign: 'right' }}>
+                                        <Text size="xs" c="dimmed">Margem Aprox.</Text>
+                                        <Text fw={700} size="sm" c="emerald.7">{margin}%</Text>
+                                    </Box>
+                                </Group>
+                            </Card>
+                        );
+                    })}
+                </SimpleGrid>
             )}
 
-            {/* Product Modal */}
-            {showProductModal && (
-                <div style={{
-                    position: 'fixed',
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    zIndex: 1000
-                }}>
-                    <div style={{
-                        backgroundColor: 'white',
-                        padding: '24px',
-                        borderRadius: '12px',
-                        width: '500px',
-                        maxWidth: '90%'
-                    }}>
-                        <h3 style={{ marginBottom: '20px', fontSize: '18px', fontWeight: '600' }}>
-                            Adicionar Novo Ingrediente
-                        </h3>
-                        <form onSubmit={handleCreateProduct}>
-                            <div style={{ marginBottom: '16px' }}>
-                                <label style={{ display: 'block', marginBottom: '6px', fontSize: '14px', fontWeight: '500' }}>Nome</label>
-                                <input
-                                    type="text"
-                                    value={newProductData.name}
-                                    onChange={(e) => setNewProductData({ ...newProductData, name: e.target.value })}
-                                    required
-                                    style={{ width: '100%' }}
-                                    placeholder="Ex: Farinha de Trigo"
-                                />
-                            </div>
-                            <div style={{ marginBottom: '16px' }}>
-                                <label style={{ display: 'block', marginBottom: '6px', fontSize: '14px', fontWeight: '500' }}>Quantidade</label>
-                                <input
-                                    type="number"
-                                    value={newProductData.packageQuantity}
-                                    onChange={(e) => setNewProductData({ ...newProductData, packageQuantity: parseInt(e.target.value) })}
-                                    required
-                                    style={{ width: '100%' }}
-                                />
-                            </div>
-                            <div style={{ marginBottom: '16px' }}>
-                                <label style={{ display: 'block', marginBottom: '6px', fontSize: '14px', fontWeight: '500' }}>Unidade</label>
-                                <select
-                                    value={newProductData.unit}
-                                    onChange={(e) => setNewProductData({ ...newProductData, unit: e.target.value })}
-                                    required
-                                    style={{ width: '100%', padding: '10px 12px' }}
-                                >
-                                    <option value="g">Gramas (g)</option>
-                                    <option value="kg">Quilogramas (kg)</option>
-                                    <option value="ml">Mililitros (ml)</option>
-                                    <option value="l">Litros (l)</option>
-                                    <option value="un">Unidades (un)</option>
-                                </select>
-                            </div>
-                            <div style={{ marginBottom: '16px' }}>
-                                <label style={{ display: 'block', marginBottom: '6px', fontSize: '14px', fontWeight: '500' }}>Preço (R$)</label>
-                                <input
-                                    type="number"
-                                    step="0.01"
-                                    value={newProductData.price}
-                                    onChange={(e) => setNewProductData({ ...newProductData, price: parseFloat(e.target.value) })}
-                                    required
-                                    style={{ width: '100%' }}
-                                />
-                            </div>
-                            <div style={{ marginBottom: '20px' }}>
-                                <label style={{ display: 'block', marginBottom: '6px', fontSize: '14px', fontWeight: '500' }}>Fornecedor</label>
-                                <input
-                                    type="text"
-                                    value={newProductData.supplier}
-                                    onChange={(e) => setNewProductData({ ...newProductData, supplier: e.target.value })}
-                                    style={{ width: '100%' }}
-                                />
-                            </div>
-                            <div style={{ display: 'flex', gap: '12px' }}>
-                                <button type="submit" className="btn-primary">Salvar</button>
-                                <button type="button" onClick={() => {
-                                    setShowProductModal(false);
-                                    setNewProductData({ name: '', packageQuantity: 0, price: 0, supplier: '', unit: 'g' });
-                                }} className="btn-secondary">
-                                    Cancelar
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            )}
-
-            {/* Recipes Table */}
-            <div style={{ backgroundColor: 'white', borderRadius: '12px', overflow: 'hidden', boxShadow: '0 1px 3px rgba(0, 0, 0, 0.1)' }}>
-                <table style={{ width: '100%' }}>
-                    <thead style={{ backgroundColor: '#f9fafb', borderBottom: '1px solid #e5e7eb' }}>
-                        <tr>
-                            <th style={{ padding: '16px', textAlign: 'left' }}>RECEITA</th>
-                            <th style={{ padding: '16px', textAlign: 'left' }}>CUSTO</th>
-                            <th style={{ padding: '16px', textAlign: 'left' }}>PREÇO SUGERIDO</th>
-                            <th style={{ padding: '16px', textAlign: 'right' }}>AÇÕES</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {recipes.length === 0 ? (
-                            <tr>
-                                <td colSpan={4} style={{ padding: '40px', textAlign: 'center', color: '#9ca3af' }}>
-                                    Nenhuma receita cadastrada
-                                </td>
-                            </tr>
-                        ) : (
-                            recipes.map((recipe) => (
-                                <tr key={recipe.id} style={{ borderTop: '1px solid #f3f4f6' }}>
-                                    <td style={{ padding: '16px' }}>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                                            <div style={{
-                                                width: '40px',
-                                                height: '40px',
-                                                borderRadius: '8px',
-                                                backgroundColor: '#fef3c7',
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'center',
-                                                fontSize: '20px'
-                                            }}>
-                                                🍰
-                                            </div>
-                                            <div>
-                                                <div style={{ fontWeight: '500', color: '#111827' }}>{recipe.name}</div>
-                                                <div style={{ fontSize: '13px', color: '#6b7280' }}>ID: {recipe.id}</div>
-                                            </div>
-                                        </div>
-                                    </td>
-                                    <td style={{ padding: '16px' }}>
-                                        <div style={{ fontWeight: '600', color: '#ef4444', fontSize: '15px' }}>
-                                            R$ {recipe.cost.toFixed(2)}
-                                        </div>
-                                    </td>
-                                    <td style={{ padding: '16px' }}>
-                                        <div style={{ fontWeight: '600', color: '#059669', fontSize: '15px' }}>
-                                            R$ {(recipe.cost * 1.3).toFixed(2)}
-                                        </div>
-                                        <div style={{ fontSize: '12px', color: '#9ca3af' }}>Margem 30%</div>
-                                    </td>
-                                    <td style={{ padding: '16px', textAlign: 'right' }}>
-                                        <button onClick={() => handleDelete(recipe.id)} className="btn-danger">
-                                            Deletar
-                                        </button>
-                                    </td>
-                                </tr>
-                            ))
-                        )}
-                    </tbody>
-                </table>
-            </div>
-        </div>
+            <Modal
+                opened={!!selectedRecipe}
+                onClose={() => setSelectedRecipe(null)}
+                title={selectedRecipe?.name || 'Detalhes da Receita'}
+                centered
+            >
+                {selectedRecipe && (
+                    <Stack gap="sm">
+                        <Group justify="space-between">
+                            <Text size="sm" c="dimmed">Custo Base dos Insumos</Text>
+                            <Text fw={600}>R$ {(selectedRecipe.cost || 0).toFixed(2)}</Text>
+                        </Group>
+                        <Group justify="space-between">
+                            <Text size="sm" c="dimmed">Preço Sugerido</Text>
+                            <Text fw={600}>R$ {(selectedRecipe.suggestedPrice || selectedRecipe.cost || 0).toFixed(2)}</Text>
+                        </Group>
+                        <Group justify="space-between">
+                            <Text size="sm" c="dimmed">Preço Final</Text>
+                            <Text fw={700} c="emerald.7">
+                                R$ {(selectedRecipe.finalPrice || selectedRecipe.suggestedPrice || selectedRecipe.cost || 0).toFixed(2)}
+                            </Text>
+                        </Group>
+                        <Group justify="flex-end" mt="md">
+                            <Button
+                                variant="light"
+                                color="red"
+                                leftSection={<Trash2 size={15} />}
+                                onClick={() => handleDeleteRecipe(selectedRecipe.id)}
+                            >
+                                Excluir Receita
+                            </Button>
+                            <Button variant="default" onClick={() => setSelectedRecipe(null)}>
+                                Fechar
+                            </Button>
+                        </Group>
+                    </Stack>
+                )}
+            </Modal>
+        </Stack>
     );
 }
 
