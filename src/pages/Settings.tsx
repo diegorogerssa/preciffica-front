@@ -1,13 +1,16 @@
 import { useState, useEffect } from 'react';
-import { Save } from 'lucide-react';
+import {
+    Card, NumberInput, Button, Group, Stack, Text, Title, Box, SimpleGrid
+} from '@mantine/core';
+import { Save, TrendingUp } from 'lucide-react';
 import { api } from '../services/api';
 
 function Settings() {
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [settings, setSettings] = useState({
-        companyProfitPercentage: 15,
-        salaryProfitPercentage: 15
+        companyProfitPercentage: 20,
+        salaryProfitPercentage: 15,
     });
 
     useEffect(() => {
@@ -20,7 +23,7 @@ function Settings() {
             if (response.isSuccess && response.data) {
                 setSettings({
                     companyProfitPercentage: response.data.companyProfitPercentage,
-                    salaryProfitPercentage: response.data.salaryProfitPercentage
+                    salaryProfitPercentage: response.data.salaryProfitPercentage,
                 });
             }
         } catch (error) {
@@ -46,84 +49,78 @@ function Settings() {
     };
 
     if (loading) {
-        return <div className="text-center py-12">Carregando...</div>;
+        return <Text ta="center" py="xl" c="dimmed">Carregando...</Text>;
     }
 
+    const totalProfit = settings.companyProfitPercentage + settings.salaryProfitPercentage;
+
     return (
-        <div className="max-w-4xl">
-            <div className="mb-8">
-                <h1 className="text-3xl font-bold text-slate-900">Configurações Globais</h1>
-                <p className="text-slate-600 mt-2">
-                    Configure as margens de lucro padrão para todas as receitas
-                </p>
-            </div>
+        <Stack gap="lg" maw={820}>
+            <Box>
+                <Title order={2}>Configurações Financeiras</Title>
+                <Text size="sm" c="dimmed">Defina as margens de lucro globais para a empresa.</Text>
+            </Box>
 
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
-                <div className="space-y-6">
-                    <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-2">
-                            % Lucro Empresa (Reserva/Investimento)
-                        </label>
-                        <div className="flex items-center gap-4">
-                            <input
-                                type="number"
-                                step="0.1"
+            <Card withBorder radius="md" p="lg">
+                <Stack gap="lg">
+                    <Box className="info-box-blue">
+                        <Group gap={8} align="flex-start" wrap="nowrap">
+                            <TrendingUp size={18} style={{ marginTop: 2, flexShrink: 0 }} />
+                            <Box>
+                                <Text fw={600} size="sm">Nota sobre Custos e Taxas</Text>
+                                <Text size="xs">
+                                    Os custos fixos, variáveis, taxas de cartão e plataforma agora são definidos individualmente na criação de cada Receita. Aqui você define apenas a estratégia global de divisão de lucros.
+                                </Text>
+                            </Box>
+                        </Group>
+                    </Box>
+
+                    <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
+                        <Stack gap="md">
+                            <Text fw={700} size="sm">Margens de Lucro</Text>
+                            <NumberInput
+                                label="Lucro da Empresa (%)"
+                                description="Reinvestimento e Fundo de Reserva."
+                                min={0}
+                                max={100}
                                 value={settings.companyProfitPercentage}
-                                onChange={(e) => setSettings({ ...settings, companyProfitPercentage: parseFloat(e.target.value) })}
-                                className="flex-1 px-4 py-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                                onChange={(val) =>
+                                    setSettings({ ...settings, companyProfitPercentage: Number(val) || 0 })
+                                }
                             />
-                            <span className="text-2xl font-bold text-emerald-600 w-16">
-                                {settings.companyProfitPercentage}%
-                            </span>
-                        </div>
-                        <p className="text-sm text-slate-500 mt-2">
-                            Percentual destinado para reserva e investimentos da empresa
-                        </p>
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-2">
-                            % Lucro Salário (Pró-labore)
-                        </label>
-                        <div className="flex items-center gap-4">
-                            <input
-                                type="number"
-                                step="0.1"
+                            <NumberInput
+                                label="Lucro Salário (Pró-labore) (%)"
+                                description="Mão de obra do dono."
+                                min={0}
+                                max={100}
                                 value={settings.salaryProfitPercentage}
-                                onChange={(e) => setSettings({ ...settings, salaryProfitPercentage: parseFloat(e.target.value) })}
-                                className="flex-1 px-4 py-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                                onChange={(val) =>
+                                    setSettings({ ...settings, salaryProfitPercentage: Number(val) || 0 })
+                                }
                             />
-                            <span className="text-2xl font-bold text-emerald-600 w-16">
-                                {settings.salaryProfitPercentage}%
-                            </span>
-                        </div>
-                        <p className="text-sm text-slate-500 mt-2">
-                            Percentual destinado para pró-labore (salário do proprietário)
-                        </p>
-                    </div>
+                            <Box className="info-box-green">
+                                Total Lucro: {totalProfit}%
+                            </Box>
+                        </Stack>
 
-                    <div className="pt-4 border-t border-slate-200">
-                        <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-4">
-                            <p className="text-sm font-medium text-emerald-900">
-                                Margem Total: {(settings.companyProfitPercentage + settings.salaryProfitPercentage).toFixed(1)}%
-                            </p>
-                            <p className="text-xs text-emerald-700 mt-1">
-                                Esta margem será aplicada sobre o custo com taxas de cada receita
-                            </p>
-                        </div>
-                    </div>
+                        <Card withBorder radius="md" p="md" bg="#f8fafc">
+                            <Text fw={700} size="sm" mb="xs">Como funciona:</Text>
+                            <Stack gap={6} c="dimmed" fz="xs">
+                                <Text size="xs">• O preço sugerido da receita cobre primeiro os custos de insumos.</Text>
+                                <Text size="xs">• Em seguida, aplica-se os custos fixos/variáveis (definidos na receita).</Text>
+                                <Text size="xs">• Sobre esse montante, aplica-se a margem de lucro total definida aqui.</Text>
+                            </Stack>
+                        </Card>
+                    </SimpleGrid>
 
-                    <button
-                        onClick={handleSave}
-                        disabled={saving}
-                        className="w-full bg-emerald-600 text-white px-6 py-3 rounded-lg font-medium hover:bg-emerald-700 transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
-                    >
-                        <Save size={20} />
-                        {saving ? 'Salvando...' : 'Salvar Configurações'}
-                    </button>
-                </div>
-            </div>
-        </div>
+                    <Group justify="flex-end">
+                        <Button leftSection={<Save size={16} />} onClick={handleSave} loading={saving}>
+                            Salvar Configurações
+                        </Button>
+                    </Group>
+                </Stack>
+            </Card>
+        </Stack>
     );
 }
 
