@@ -1,8 +1,29 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { MantineProvider, createTheme } from '@mantine/core'
 import { datadogRum } from '@datadog/browser-rum'
+import '@mantine/core/styles.css'
 import './index.css'
 import App from './App.tsx'
+
+const theme = createTheme({
+  primaryColor: 'emerald',
+  colors: {
+    emerald: [
+      '#ecfdf5',
+      '#d1fae5',
+      '#a7f3d0',
+      '#6ee7b7',
+      '#34d399',
+      '#10b981',
+      '#059669',
+      '#047857',
+      '#065f46',
+      '#064e3b',
+    ],
+  },
+  defaultRadius: 'md',
+})
 
 if (import.meta.env.VITE_DD_APPLICATION_ID && import.meta.env.VITE_DD_CLIENT_TOKEN) {
   datadogRum.init({
@@ -22,6 +43,8 @@ if (import.meta.env.VITE_DD_APPLICATION_ID && import.meta.env.VITE_DD_CLIENT_TOK
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <MantineProvider theme={theme}>
+      <App />
+    </MantineProvider>
   </StrictMode>,
 )

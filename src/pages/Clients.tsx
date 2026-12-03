@@ -1,17 +1,16 @@
 import { useState, useEffect } from 'react';
+import {
+    Button, Card, SimpleGrid, Group, Stack, Text, Title, Box, ActionIcon
+} from '@mantine/core';
+import { Plus, User, Mail, Phone, MapPin, Pencil, Trash2 } from 'lucide-react';
 import { api, type Client } from '../services/api';
+import { ClientModal } from '../components/ClientModal';
 
 function Clients() {
     const [clients, setClients] = useState<Client[]>([]);
     const [loading, setLoading] = useState(true);
-    const [showForm, setShowForm] = useState(false);
+    const [modalOpened, setModalOpened] = useState(false);
     const [editingClient, setEditingClient] = useState<Client | null>(null);
-    const [formData, setFormData] = useState({
-        name: '',
-        email: '',
-        phone: '',
-        location: ''
-    });
 
     useEffect(() => {
         loadClients();
@@ -20,7 +19,9 @@ function Clients() {
     const loadClients = async () => {
         try {
             const response = await api.getClients();
-            if (response.isSuccess) setClients(response.data);
+            if (response.isSuccess && response.data) {
+                setClients(response.data);
+            }
         } catch (error) {
             console.error('Error loading clients:', error);
         } finally {
@@ -28,256 +29,126 @@ function Clients() {
         }
     };
 
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
-        try {
-            if (editingClient) {
-                await api.updateClient(editingClient.id, formData);
-            } else {
-                await api.createClient(formData);
-            }
-            setShowForm(false);
-            setEditingClient(null);
-            setFormData({ name: '', email: '', phone: '', location: '' });
-            loadClients();
-        } catch (error) {
-            console.error('Error saving client:', error);
-        }
-    };
-
-    const handleEdit = (client: Client) => {
-        setEditingClient(client);
-        setFormData({
-            name: client.name,
-            email: client.email,
-            phone: client.phone,
-            location: client.location
-        });
-        setShowForm(true);
-    };
-
     const handleDelete = async (id: number) => {
-        if (confirm('Tem certeza que deseja deletar este cliente?')) {
-            try {
-                await api.deleteClient(id);
-                loadClients();
-            } catch (error) {
-                console.error('Error deleting client:', error);
-            }
+        if (!confirm('Deseja realmente excluir este cliente?')) return;
+        try {
+            await api.deleteClient(id);
+            await loadClients();
+        } catch (error) {
+            console.error('Error deleting client:', error);
+            alert('Erro ao excluir cliente.');
         }
     };
 
-    if (loading) return <div style={{ textAlign: 'center', padding: '40px' }}>Carregando...</div>;
+    if (loading) {
+        return <Text ta="center" py="xl" c="dimmed">Carregando clientes...</Text>;
+    }
 
     return (
-        <div>
-            {/* Header */}
-            <div style={{ marginBottom: '32px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                    <div>
-                        <h1 style={{ fontSize: '28px', fontWeight: '700', color: '#111827', margin: 0 }}>
-                            Clientes
-                        </h1>
-                        <p style={{ color: '#6b7280', marginTop: '4px' }}>
-                            Gerencie seus clientes e informações de contato.
-                        </p>
-                    </div>
-                    <button
-                        onClick={() => {
-                            setShowForm(!showForm);
-                            if (showForm) {
-                                setEditingClient(null);
-                                setFormData({ name: '', email: '', phone: '', location: '' });
-                            }
-                        }}
-                        className="btn-primary"
-                        style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
-                    >
-                        <span style={{ fontSize: '18px' }}>+</span>
-                        <span>{showForm ? 'Cancelar' : 'Novo Cliente'}</span>
-                    </button>
-                </div>
-            </div>
+        <Stack gap="lg">
+            <Group justify="space-between" align="center">
+                <Box>
+                    <Title order={2}>Base de Clientes</Title>
+                    <Text size="sm" c="dimmed">Gerencie seus clientes e histórico de pedidos.</Text>
+                </Box>
+                <Button
+                    leftSection={<Plus size={16} />}
+                    onClick={() => {
+                        setEditingClient(null);
+                        setModalOpened(true);
+                    }}
+                >
+                    Novo Cliente
+                </Button>
+            </Group>
 
-            {/* Form Modal */}
-            {showForm && (
-                <div style={{
-                    backgroundColor: 'white',
-                    padding: '24px',
-                    borderRadius: '12px',
-                    marginBottom: '24px',
-                    boxShadow: '0 1px 3px rgba(0, 0, 0, 0.1)'
-                }}>
-                    <h3 style={{ marginBottom: '20px', fontSize: '18px', fontWeight: '600' }}>
-                        {editingClient ? 'Editar Cliente' : 'Adicionar Cliente'}
-                    </h3>
-                    <form onSubmit={handleSubmit}>
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '20px' }}>
-                            <div>
-                                <label style={{ display: 'block', marginBottom: '6px', fontSize: '14px', fontWeight: '500', color: '#374151' }}>
-                                    Nome Completo
-                                </label>
-                                <input
-                                    type="text"
-                                    value={formData.name}
-                                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                                    required
-                                    style={{ width: '100%' }}
-                                    placeholder="Ex: Maria Silva"
-                                />
-                            </div>
-                            <div>
-                                <label style={{ display: 'block', marginBottom: '6px', fontSize: '14px', fontWeight: '500', color: '#374151' }}>
-                                    E-mail
-                                </label>
-                                <input
-                                    type="email"
-                                    value={formData.email}
-                                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                                    required
-                                    style={{ width: '100%' }}
-                                    placeholder="maria@exemplo.com"
-                                />
-                            </div>
-                            <div>
-                                <label style={{ display: 'block', marginBottom: '6px', fontSize: '14px', fontWeight: '500', color: '#374151' }}>
-                                    Telefone
-                                </label>
-                                <input
-                                    type="tel"
-                                    value={formData.phone}
-                                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                                    required
-                                    style={{ width: '100%' }}
-                                    placeholder="(11) 98765-4321"
-                                />
-                            </div>
-                            <div>
-                                <label style={{ display: 'block', marginBottom: '6px', fontSize: '14px', fontWeight: '500', color: '#374151' }}>
-                                    Localização
-                                </label>
-                                <input
-                                    type="text"
-                                    value={formData.location}
-                                    onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                                    style={{ width: '100%' }}
-                                    placeholder="São Paulo, SP"
-                                />
-                            </div>
-                        </div>
-                        <div style={{ display: 'flex', gap: '12px' }}>
-                            <button type="submit" className="btn-primary">
-                                {editingClient ? 'Atualizar' : 'Salvar'}
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setShowForm(false);
-                                    setEditingClient(null);
-                                    setFormData({ name: '', email: '', phone: '', location: '' });
-                                }}
-                                className="btn-secondary"
-                            >
-                                Cancelar
-                            </button>
-                        </div>
-                    </form>
-                </div>
+            {clients.length === 0 ? (
+                <Card withBorder radius="md" p="xl">
+                    <Text ta="center" c="dimmed">Nenhum cliente cadastrado.</Text>
+                </Card>
+            ) : (
+                <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="md">
+                    {clients.map((client) => (
+                        <Card key={client.id} withBorder radius="md" p="lg">
+                            <Group justify="space-between" align="flex-start" mb="md">
+                                <Group gap="sm">
+                                    <Box
+                                        style={{
+                                            width: 40,
+                                            height: 40,
+                                            borderRadius: 9999,
+                                            backgroundColor: '#f1f5f9',
+                                            color: '#475569',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                        }}
+                                    >
+                                        <User size={18} />
+                                    </Box>
+                                    <Box>
+                                        <Text fw={700} size="sm">{client.name}</Text>
+                                        <Text size="xs" c="emerald.7" fw={600}>Cliente Ativo</Text>
+                                    </Box>
+                                </Group>
+                                <Group gap={4}>
+                                    <ActionIcon
+                                        variant="subtle"
+                                        color="blue"
+                                        aria-label="Editar"
+                                        onClick={() => {
+                                            setEditingClient(client);
+                                            setModalOpened(true);
+                                        }}
+                                    >
+                                        <Pencil size={15} />
+                                    </ActionIcon>
+                                    <ActionIcon
+                                        variant="subtle"
+                                        color="red"
+                                        aria-label="Deletar"
+                                        onClick={() => handleDelete(client.id)}
+                                    >
+                                        <Trash2 size={15} />
+                                    </ActionIcon>
+                                </Group>
+                            </Group>
+
+                            <Stack gap={6} mb="md">
+                                <Group gap={8} c="dimmed">
+                                    <Mail size={14} />
+                                    <Text size="xs">{client.email}</Text>
+                                </Group>
+                                <Group gap={8} c="dimmed">
+                                    <Phone size={14} />
+                                    <Text size="xs">{client.phone}</Text>
+                                </Group>
+                                <Group gap={8} c="dimmed">
+                                    <MapPin size={14} />
+                                    <Text size="xs">{client.location}</Text>
+                                </Group>
+                            </Stack>
+
+                            <Group justify="space-between" pt="sm" style={{ borderTop: '1px solid #e2e8f0' }}>
+                                <Text size="xs" c="dimmed">
+                                    Cadastrado em {client.registrationYear || new Date().getFullYear()}
+                                </Text>
+                                <Text size="xs" fw={600} c="emerald.7">
+                                    Ver Histórico
+                                </Text>
+                            </Group>
+                        </Card>
+                    ))}
+                </SimpleGrid>
             )}
 
-            {/* Clients Table */}
-            <div style={{
-                backgroundColor: 'white',
-                borderRadius: '12px',
-                overflow: 'hidden',
-                boxShadow: '0 1px 3px rgba(0, 0, 0, 0.1)'
-            }}>
-                <table style={{ width: '100%' }}>
-                    <thead style={{ backgroundColor: '#f9fafb', borderBottom: '1px solid #e5e7eb' }}>
-                        <tr>
-                            <th style={{ padding: '16px', textAlign: 'left' }}>CLIENTE</th>
-                            <th style={{ padding: '16px', textAlign: 'left' }}>E-MAIL</th>
-                            <th style={{ padding: '16px', textAlign: 'left' }}>TELEFONE</th>
-                            <th style={{ padding: '16px', textAlign: 'left' }}>LOCALIZAÇÃO</th>
-                            <th style={{ padding: '16px', textAlign: 'left' }}>DESDE</th>
-                            <th style={{ padding: '16px', textAlign: 'right' }}>AÇÕES</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {clients.length === 0 ? (
-                            <tr>
-                                <td colSpan={6} style={{ padding: '40px', textAlign: 'center', color: '#9ca3af' }}>
-                                    Nenhum cliente cadastrado
-                                </td>
-                            </tr>
-                        ) : (
-                            clients.map((client) => (
-                                <tr key={client.id} style={{ borderTop: '1px solid #f3f4f6' }}>
-                                    <td style={{ padding: '16px' }}>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                                            <div style={{
-                                                width: '40px',
-                                                height: '40px',
-                                                borderRadius: '50%',
-                                                backgroundColor: '#dbeafe',
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'center',
-                                                fontSize: '18px',
-                                                fontWeight: '600',
-                                                color: '#1e40af'
-                                            }}>
-                                                {client.name.charAt(0).toUpperCase()}
-                                            </div>
-                                            <div>
-                                                <div style={{ fontWeight: '500', color: '#111827' }}>{client.name}</div>
-                                                <div style={{ fontSize: '13px', color: '#6b7280' }}>ID: {client.id}</div>
-                                            </div>
-                                        </div>
-                                    </td>
-                                    <td style={{ padding: '16px', color: '#6b7280' }}>
-                                        {client.email}
-                                    </td>
-                                    <td style={{ padding: '16px', color: '#6b7280' }}>
-                                        {client.phone || '-'}
-                                    </td>
-                                    <td style={{ padding: '16px' }}>
-                                        <span style={{
-                                            padding: '4px 12px',
-                                            backgroundColor: '#f0fdf4',
-                                            color: '#059669',
-                                            borderRadius: '12px',
-                                            fontSize: '13px',
-                                            fontWeight: '500'
-                                        }}>
-                                            {client.location || 'Não informado'}
-                                        </span>
-                                    </td>
-                                    <td style={{ padding: '16px', color: '#6b7280' }}>
-                                        {client.registrationYear}
-                                    </td>
-                                    <td style={{ padding: '16px', textAlign: 'right' }}>
-                                        <button
-                                            onClick={() => handleEdit(client)}
-                                            className="btn-warning"
-                                            style={{ marginRight: '8px' }}
-                                        >
-                                            Editar
-                                        </button>
-                                        <button
-                                            onClick={() => handleDelete(client.id)}
-                                            className="btn-danger"
-                                        >
-                                            Deletar
-                                        </button>
-                                    </td>
-                                </tr>
-                            ))
-                        )}
-                    </tbody>
-                </table>
-            </div>
-        </div>
+            <ClientModal
+                opened={modalOpened}
+                onClose={() => setModalOpened(false)}
+                client={editingClient}
+                onSaved={loadClients}
+            />
+        </Stack>
     );
 }
 
