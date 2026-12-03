@@ -8,24 +8,23 @@ function Layout() {
 
     const navItems = [
         { path: '/', icon: LayoutDashboard, label: 'Dashboard' },
+        { path: '/orders', icon: ShoppingCart, label: 'Pedidos' },
         { path: '/products', icon: Package, label: 'Ingredientes' },
         { path: '/recipes', icon: ChefHat, label: 'Receitas' },
-        { path: '/orders', icon: ShoppingCart, label: 'Pedidos' },
         { path: '/clients', icon: Users, label: 'Clientes' },
-        { path: '/settings', icon: Settings, label: 'Configurações' },
     ];
 
     return (
         <div className="app-shell">
-            {/* Sidebar */}
             <aside className="sidebar">
-                {/* Logo */}
                 <div className="sidebar-header">
-                    <h1 className="sidebar-title">Preciffica</h1>
-                    <p className="sidebar-subtitle">Gestão Inteligente</p>
+                    <div className="sidebar-brand">
+                        <ChefHat size={24} />
+                        <h1 className="sidebar-title">Preciffica</h1>
+                    </div>
+                    <p className="sidebar-subtitle">GESTÃO DE RECEITAS</p>
                 </div>
 
-                {/* Navigation */}
                 <nav className="sidebar-nav">
                     <ul className="nav-list">
                         {navItems.map((item) => {
@@ -38,7 +37,7 @@ function Layout() {
                                         to={item.path}
                                         className={`nav-link ${active ? 'active' : ''}`}
                                     >
-                                        <Icon size={20} />
+                                        <Icon size={18} />
                                         <span>{item.label}</span>
                                     </Link>
                                 </li>
@@ -47,25 +46,27 @@ function Layout() {
                     </ul>
                 </nav>
 
-                {/* User Info */}
-                <div className="p-4 border-t border-emerald-500">
-                    <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-full bg-emerald-500 flex items-center justify-center">
-                            <span className="text-lg font-bold">U</span>
-                        </div>
+                <div className="sidebar-footer">
+                    <Link
+                        to="/settings"
+                        className={`nav-link ${isActive('/settings') ? 'active' : ''}`}
+                    >
+                        <Settings size={18} />
+                        <span>Configurações</span>
+                    </Link>
+
+                    <div className="user-profile">
+                        <div className="user-avatar">AD</div>
                         <div>
-                            <p className="font-medium">Usuário</p>
-                            <p className="text-emerald-100 text-sm">Admin</p>
+                            <div className="user-name">Admin</div>
+                            <div className="user-email">admin@chef.com</div>
                         </div>
                     </div>
                 </div>
             </aside>
 
-            {/* Main Content */}
-            <main className="flex-1 overflow-auto">
-                <div className="p-8">
-                    <Outlet />
-                </div>
+            <main className="main-content">
+                <Outlet />
             </main>
         </div>
     );
