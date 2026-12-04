@@ -20,7 +20,16 @@ export function ConfirmModal({
     loading = false,
 }: ConfirmModalProps) {
     return (
-        <Modal opened={opened} onClose={onClose} title={title} centered size="sm">
+        <Modal
+            opened={opened}
+            onClose={onClose}
+            title={title}
+            centered
+            size="sm"
+            closeOnClickOutside={false}
+            closeOnEscape={false}
+            withCloseButton={false}
+        >
             <Text size="sm" c="dimmed" mb="lg">
                 {message}
             </Text>

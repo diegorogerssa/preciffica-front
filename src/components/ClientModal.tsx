@@ -83,6 +83,9 @@ export function ClientModal({ opened, onClose, client, onSaved }: ClientModalPro
             onClose={onClose}
             title={client ? 'Editar Cliente' : 'Novo Cliente'}
             centered
+            closeOnClickOutside={false}
+            closeOnEscape={false}
+            withCloseButton={false}
         >
             <form onSubmit={handleSubmit}>
                 <Stack gap="sm">

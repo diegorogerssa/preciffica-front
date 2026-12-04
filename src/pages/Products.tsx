@@ -531,6 +531,9 @@ function Products() {
                 onClose={() => setModalOpened(false)}
                 title={editingProduct ? 'Editar Ingrediente' : 'Novo Ingrediente'}
                 centered
+                closeOnClickOutside={false}
+                closeOnEscape={false}
+                withCloseButton={false}
             >
                 <form onSubmit={handleSaveProduct}>
                     <Stack gap="sm">
