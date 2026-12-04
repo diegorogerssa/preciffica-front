@@ -5,13 +5,21 @@ import {
 } from '@mantine/core';
 import {
     Plus, Search, Package, Store, Eye, Pencil, Trash2, TrendingUp,
-    History, AlertTriangle, RefreshCw
+    History, AlertTriangle, RefreshCw, Check, ChevronDown
 } from 'lucide-react';
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip } from 'recharts';
 import { api, type Product, type PriceHistoryItem } from '../services/api';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { notifications } from '@mantine/notifications';
 import { formatCurrency, toNumeric, DECIMAL_SEPARATORS } from '../utils/format';
+
+const UNIT_OPTIONS = [
+    { value: 'g', label: 'Gramas (g)' },
+    { value: 'kg', label: 'Quilogramas (kg)' },
+    { value: 'ml', label: 'Mililitros (ml)' },
+    { value: 'l', label: 'Litros (l)' },
+    { value: 'un', label: 'Unidade (un)' },
+];
 
 function Products() {
     const [products, setProducts] = useState<Product[]>([]);
@@ -22,6 +30,7 @@ function Products() {
 
     // Modal Adicionar / Editar
     const [modalOpened, setModalOpened] = useState(false);
+    const [unitModalOpened, setUnitModalOpened] = useState(false);
     const [editingProduct, setEditingProduct] = useState<Product | null>(null);
     const [saving, setSaving] = useState(false);
     const [form, setForm] = useState<{
@@ -556,18 +565,32 @@ function Products() {
                                 value={form.packageQuantity}
                                 onChange={(val) => setForm({ ...form, packageQuantity: val })}
                             />
-                            <Select
-                                label="Unidade"
-                                data={[
-                                    { value: 'g', label: 'Gramas (g)' },
-                                    { value: 'kg', label: 'Quilogramas (kg)' },
-                                    { value: 'ml', label: 'Mililitros (ml)' },
-                                    { value: 'l', label: 'Litros (l)' },
-                                    { value: 'un', label: 'Unidade (un)' },
-                                ]}
-                                value={form.unit}
-                                onChange={(val) => setForm({ ...form, unit: val || 'g' })}
-                            />
+                            <Box visibleFrom="sm">
+                                <Select
+                                    label="Unidade"
+                                    data={UNIT_OPTIONS}
+                                    value={form.unit}
+                                    onChange={(val) => setForm({ ...form, unit: val || 'g' })}
+                                />
+                            </Box>
+                            <Box hiddenFrom="sm">
+                                <Text component="label" size="sm" fw={500} display="block" mb={4}>
+                                    Unidade
+                                </Text>
+                                <Button
+                                    type="button"
+                                    variant="default"
+                                    fullWidth
+                                    justify="space-between"
+                                    rightSection={<ChevronDown size={16} />}
+                                    onClick={() => setUnitModalOpened(true)}
+                                    styles={{
+                                        root: { fontWeight: 400, height: 36 },
+                                    }}
+                                >
+                                    {UNIT_OPTIONS.find((u) => u.value === form.unit)?.label || form.unit}
+                                </Button>
+                            </Box>
                         </SimpleGrid>
                         <TextInput
                             label="Estabelecimento (Fornecedor)"
@@ -597,6 +620,48 @@ function Products() {
                         </Group>
                     </Stack>
                 </form>
+            </Modal>
+
+            {/* Modal Selecionar Unidade (Mobile) */}
+            <Modal
+                opened={unitModalOpened}
+                onClose={() => setUnitModalOpened(false)}
+                title="Selecionar Unidade"
+                centered
+                size="sm"
+            >
+                <Stack gap="xs">
+                    {UNIT_OPTIONS.map((opt) => {
+                        const isCurrent = form.unit === opt.value;
+                        return (
+                            <Button
+                                key={opt.value}
+                                type="button"
+                                variant={isCurrent ? 'filled' : 'light'}
+                                color={isCurrent ? 'emerald' : 'gray'}
+                                size="md"
+                                fullWidth
+                                justify="space-between"
+                                rightSection={isCurrent ? <Check size={16} /> : <span />}
+                                onClick={() => {
+                                    setForm((prev) => ({ ...prev, unit: opt.value }));
+                                    setUnitModalOpened(false);
+                                }}
+                            >
+                                {opt.label}
+                            </Button>
+                        );
+                    })}
+                    <Button
+                        type="button"
+                        variant="default"
+                        size="xs"
+                        mt="xs"
+                        onClick={() => setUnitModalOpened(false)}
+                    >
+                        Cancelar
+                    </Button>
+                </Stack>
             </Modal>
 
             {/* Drawer Detalhes e Histórico do Ingrediente */}
