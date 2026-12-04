@@ -72,6 +72,8 @@ export interface Recipe {
     margin?: number;
     fixedCostsPercentage?: number;
     variableCostsPercentage?: number;
+    profitPercentage?: number;
+    yield?: number;
     cardFeePercentage?: number;
     platformFeePercentage?: number;
     suggestedPrice?: number;
@@ -86,6 +88,7 @@ export interface Recipe {
 
 export interface GlobalSettings {
     id?: number;
+    defaultProfitPercentage?: number;
     companyProfitPercentage: number;
     salaryProfitPercentage: number;
     autoRecalculateRecipeCost?: boolean;
@@ -480,7 +483,7 @@ class ApiService {
         return this.request<GlobalSettings>('/settings');
     }
 
-    async updateSettings(data: { companyProfitPercentage: number; salaryProfitPercentage: number; autoRecalculateRecipeCost?: boolean }) {
+    async updateSettings(data: { defaultProfitPercentage?: number; companyProfitPercentage: number; salaryProfitPercentage: number; autoRecalculateRecipeCost?: boolean }) {
         return this.request<boolean>('/settings', {
             method: 'PUT',
             body: JSON.stringify(data),
