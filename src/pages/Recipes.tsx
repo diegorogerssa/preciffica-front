@@ -63,6 +63,7 @@ function Recipes() {
     const [finalPriceInput, setFinalPriceInput] = useState<number | string>('');
     const [description, setDescription] = useState('');
     const [imageUrl, setImageUrl] = useState<string>('');
+    const [imagePublicId, setImagePublicId] = useState<string>('');
     const [imageStatus, setImageStatus] = useState<'idle' | 'uploading' | 'success' | 'error'>('idle');
     const [imageError, setImageError] = useState('');
     const [selectedIngredients, setSelectedIngredients] = useState<SelectedIngredient[]>([]);
@@ -109,6 +110,7 @@ function Recipes() {
         setFinalPriceInput('');
         setDescription('');
         setImageUrl('');
+        setImagePublicId('');
         setImageStatus('idle');
         setImageError('');
         setSelectedIngredients([]);
@@ -131,6 +133,7 @@ function Recipes() {
         setFinalPriceInput(recipe.finalPrice && recipe.finalPrice > 0 ? recipe.finalPrice : '');
         setDescription(recipe.description || '');
         setImageUrl(recipe.imageUrl || '');
+        setImagePublicId(recipe.imagePublicId || '');
         setImageStatus(recipe.imageUrl ? 'success' : 'idle');
         setImageError('');
         setSelectedIngredients(
@@ -155,6 +158,7 @@ function Recipes() {
         setFinalPriceInput(recipe.finalPrice && recipe.finalPrice > 0 ? recipe.finalPrice : '');
         setDescription(recipe.description || '');
         setImageUrl(recipe.imageUrl || '');
+        setImagePublicId('');
         setImageStatus(recipe.imageUrl ? 'success' : 'idle');
         setImageError('');
         setSelectedIngredients(
@@ -250,6 +254,7 @@ function Recipes() {
     const handleImageUpload = async (file: File | null) => {
         if (!file) {
             setImageUrl('');
+            setImagePublicId('');
             setImageStatus('idle');
             setImageError('');
             setIsDirty(true);
@@ -260,7 +265,8 @@ function Recipes() {
         try {
             const res = await api.uploadRecipeImage(file);
             if (res.isSuccess && res.data) {
-                setImageUrl(res.data);
+                setImageUrl(res.data.url);
+                setImagePublicId(res.data.publicId || '');
                 setImageStatus('success');
                 setIsDirty(true);
             } else {
@@ -332,6 +338,7 @@ function Recipes() {
             suggestedPlatformPrice: Number(suggestedPlatformPrice.toFixed(2)),
             finalPrice: Number(activeFinalPrice.toFixed(2)),
             imageUrl: imageUrl || undefined,
+            imagePublicId: imagePublicId || undefined,
             ingredients: selectedIngredients
                 .map((i) => ({ productId: i.productId, quantity: toNumeric(i.quantity) }))
                 .filter((i) => i.quantity > 0),
@@ -531,6 +538,7 @@ function Recipes() {
                                                     leftSection={<X size={12} />}
                                                     onClick={() => {
                                                         setImageUrl('');
+                                                        setImagePublicId('');
                                                         setImageStatus('idle');
                                                         setIsDirty(true);
                                                     }}

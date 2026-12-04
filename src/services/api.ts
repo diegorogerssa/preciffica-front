@@ -2,6 +2,30 @@ const API_BASE_URL = import.meta.env.VITE_API_URL
     ? `${import.meta.env.VITE_API_URL}/api`
     : (import.meta.env.PROD ? '/api' : 'http://localhost:5005/api');
 
+export const ACCESS_TOKEN_KEY = 'preciffica_access_token';
+export const REFRESH_TOKEN_KEY = 'preciffica_refresh_token';
+export const AUTH_EXPIRED_EVENT = 'preciffica:auth-expired';
+
+export interface AuthUser {
+    id: number;
+    username: string;
+    email: string;
+    displayName?: string | null;
+    avatarUrl?: string | null;
+}
+
+export interface AuthResponse {
+    accessToken: string;
+    refreshToken: string;
+    expiresAt: string;
+    user: AuthUser;
+}
+
+export interface UploadedImageResult {
+    url: string;
+    publicId: string;
+}
+
 export interface DashboardMetrics {
     totalRevenue: number;
     netProfit: number;
@@ -54,6 +78,7 @@ export interface Recipe {
     suggestedPlatformPrice?: number;
     finalPrice?: number;
     imageUrl?: string | null;
+    imagePublicId?: string | null;
     currentIngredientsCost?: number;
     hasOutdatedIngredientCost?: boolean;
     ingredients?: RecipeIngredient[];
@@ -135,15 +160,97 @@ export interface RecipePricingResult {
     marginPercentage: number;
 }
 
+export function getStoredAccessToken(): string | null {
+    return localStorage.getItem(ACCESS_TOKEN_KEY);
+}
+
+export function getStoredRefreshToken(): string | null {
+    return localStorage.getItem(REFRESH_TOKEN_KEY);
+}
+
+export function setStoredTokens(accessToken: string, refreshToken: string) {
+    localStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
+    localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
+}
+
+export function clearStoredTokens() {
+    localStorage.removeItem(ACCESS_TOKEN_KEY);
+    localStorage.removeItem(REFRESH_TOKEN_KEY);
+}
+
 class ApiService {
-    private async request<T>(endpoint: string, options?: RequestInit): Promise<ApiResponse<T>> {
+    private refreshPromise: Promise<boolean> | null = null;
+
+    private async tryRefreshSession(): Promise<boolean> {
+        if (this.refreshPromise) {
+            return this.refreshPromise;
+        }
+
+        const refreshToken = getStoredRefreshToken();
+        if (!refreshToken) {
+            return false;
+        }
+
+        this.refreshPromise = (async () => {
+            try {
+                const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ refreshToken }),
+                });
+
+                const payload = await response.json().catch(() => null);
+                if (!response.ok || !payload?.isSuccess || !payload?.data?.accessToken) {
+                    clearStoredTokens();
+                    window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT));
+                    return false;
+                }
+
+                setStoredTokens(payload.data.accessToken, payload.data.refreshToken);
+                return true;
+            } catch {
+                clearStoredTokens();
+                window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT));
+                return false;
+            } finally {
+                this.refreshPromise = null;
+            }
+        })();
+
+        return this.refreshPromise;
+    }
+
+    private isAuthEndpoint(endpoint: string): boolean {
+        return (
+            endpoint.startsWith('/auth/login') ||
+            endpoint.startsWith('/auth/register') ||
+            endpoint.startsWith('/auth/refresh') ||
+            endpoint.startsWith('/auth/logout')
+        );
+    }
+
+    private async request<T>(endpoint: string, options?: RequestInit, allowRetry = true): Promise<ApiResponse<T>> {
+        const token = getStoredAccessToken();
+        const headers: Record<string, string> = {
+            'Content-Type': 'application/json',
+            ...(options?.headers as Record<string, string> | undefined),
+        };
+
+        if (token && !this.isAuthEndpoint(endpoint)) {
+            headers['Authorization'] = `Bearer ${token}`;
+        }
+
         const response = await fetch(`${API_BASE_URL}${endpoint}`, {
             ...options,
-            headers: {
-                'Content-Type': 'application/json',
-                ...options?.headers,
-            },
+            headers,
         });
+
+        if (response.status === 401 && allowRetry && !this.isAuthEndpoint(endpoint)) {
+            const refreshed = await this.tryRefreshSession();
+            if (refreshed) {
+                return this.request<T>(endpoint, options, false);
+            }
+        }
 
         const payload = await response.json().catch(() => null);
 
@@ -152,6 +259,32 @@ class ApiService {
         }
 
         return payload;
+    }
+
+    // Auth
+    async login(data: { identifier: string; password: string }) {
+        return this.request<AuthResponse>('/auth/login', {
+            method: 'POST',
+            body: JSON.stringify(data),
+        });
+    }
+
+    async register(data: { username: string; email: string; password: string; displayName?: string }) {
+        return this.request<AuthResponse>('/auth/register', {
+            method: 'POST',
+            body: JSON.stringify(data),
+        });
+    }
+
+    async logout(refreshToken: string) {
+        return this.request<boolean>('/auth/logout', {
+            method: 'POST',
+            body: JSON.stringify({ refreshToken }),
+        });
+    }
+
+    async getMe() {
+        return this.request<AuthUser>('/auth/me');
     }
 
     // Dashboard
@@ -283,14 +416,28 @@ class ApiService {
         });
     }
 
-    async uploadRecipeImage(file: File): Promise<ApiResponse<string>> {
+    async uploadRecipeImage(file: File, allowRetry = true): Promise<ApiResponse<UploadedImageResult>> {
         const formData = new FormData();
         formData.append('file', file);
 
+        const token = getStoredAccessToken();
+        const headers: Record<string, string> = {};
+        if (token) {
+            headers['Authorization'] = `Bearer ${token}`;
+        }
+
         const response = await fetch(`${API_BASE_URL}/recipes/upload-image`, {
             method: 'POST',
+            headers,
             body: formData,
         });
+
+        if (response.status === 401 && allowRetry) {
+            const refreshed = await this.tryRefreshSession();
+            if (refreshed) {
+                return this.uploadRecipeImage(file, false);
+            }
+        }
 
         const payload = await response.json().catch(() => null);
         if (!response.ok || (payload && payload.isSuccess === false)) {
