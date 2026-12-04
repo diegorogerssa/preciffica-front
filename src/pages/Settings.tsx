@@ -1,17 +1,25 @@
 import { useState, useEffect } from 'react';
 import {
-    Card, NumberInput, Button, Group, Stack, Text, Title, Box, SimpleGrid
+    Card, NumberInput, Button, Group, Stack, Text, Title, Box, SimpleGrid,
+    Alert, Badge, Loader
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { Save, TrendingUp } from 'lucide-react';
+import { Save, TrendingUp, AlertTriangle, RefreshCw } from 'lucide-react';
 import { api } from '../services/api';
 
 function Settings() {
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
+    const [initialSettings, setInitialSettings] = useState({
+        companyProfitPercentage: 20,
+        salaryProfitPercentage: 15,
+        autoRecalculateRecipeCost: false,
+    });
     const [settings, setSettings] = useState({
         companyProfitPercentage: 20,
         salaryProfitPercentage: 15,
+        autoRecalculateRecipeCost: false,
     });
 
     useEffect(() => {
@@ -19,26 +27,46 @@ function Settings() {
     }, []);
 
     const loadSettings = async () => {
+        setLoading(true);
+        setLoadError(null);
         try {
             const response = await api.getSettings();
             if (response.isSuccess && response.data) {
-                setSettings({
+                const loaded = {
                     companyProfitPercentage: response.data.companyProfitPercentage,
                     salaryProfitPercentage: response.data.salaryProfitPercentage,
-                });
+                    autoRecalculateRecipeCost: response.data.autoRecalculateRecipeCost ?? false,
+                };
+                setSettings(loaded);
+                setInitialSettings(loaded);
             }
         } catch (error) {
             console.error('Error loading settings:', error);
+            setLoadError('Não foi possível carregar as configurações.');
         } finally {
             setLoading(false);
         }
     };
 
+    const totalProfit = settings.companyProfitPercentage + settings.salaryProfitPercentage;
+    const isDirty =
+        settings.companyProfitPercentage !== initialSettings.companyProfitPercentage ||
+        settings.salaryProfitPercentage !== initialSettings.salaryProfitPercentage;
+
     const handleSave = async () => {
+        if (totalProfit >= 100) {
+            notifications.show({
+                title: 'Margem inválida',
+                message: 'A soma de Lucro Empresa + Lucro Salário deve ser menor que 100%.',
+                color: 'red',
+            });
+            return;
+        }
         setSaving(true);
         try {
             const response = await api.updateSettings(settings);
             if (response.isSuccess) {
+                setInitialSettings(settings);
                 notifications.show({ title: 'Sucesso', message: 'Configurações salvas com sucesso!', color: 'emerald' });
             }
         } catch (error) {
@@ -50,17 +78,47 @@ function Settings() {
     };
 
     if (loading) {
-        return <Text ta="center" py="xl" c="dimmed">Carregando...</Text>;
+        return (
+            <Stack align="center" justify="center" py="xl" gap="xs">
+                <Loader color="emerald" size="md" />
+                <Text size="sm" c="dimmed">Carregando configurações...</Text>
+            </Stack>
+        );
     }
 
-    const totalProfit = settings.companyProfitPercentage + settings.salaryProfitPercentage;
+    if (loadError) {
+        return (
+            <Alert color="red" title="Erro ao carregar" icon={<AlertTriangle size={18} />}>
+                <Stack gap="sm">
+                    <Text size="sm">{loadError}</Text>
+                    <Button
+                        size="xs"
+                        variant="light"
+                        color="red"
+                        w="fit-content"
+                        leftSection={<RefreshCw size={14} />}
+                        onClick={loadSettings}
+                    >
+                        Tentar novamente
+                    </Button>
+                </Stack>
+            </Alert>
+        );
+    }
 
     return (
         <Stack gap="lg" maw={820}>
-            <Box>
-                <Title order={2}>Configurações Financeiras</Title>
-                <Text size="sm" c="dimmed">Defina as margens de lucro globais para a empresa.</Text>
-            </Box>
+            <Group justify="space-between" align="center">
+                <Box>
+                    <Title order={2}>Configurações Financeiras</Title>
+                    <Text size="sm" c="dimmed">Defina as margens de lucro globais para precificação das receitas.</Text>
+                </Box>
+                {isDirty && (
+                    <Badge color="yellow" variant="light">
+                        Alterações não salvas
+                    </Badge>
+                )}
+            </Group>
 
             <Card withBorder radius="md" p="lg">
                 <Stack gap="lg">
@@ -70,11 +128,23 @@ function Settings() {
                             <Box>
                                 <Text fw={600} size="sm">Nota sobre Custos e Taxas</Text>
                                 <Text size="xs">
-                                    Os custos fixos, variáveis, taxas de cartão e plataforma agora são definidos individualmente na criação de cada Receita. Aqui você define apenas a estratégia global de divisão de lucros.
+                                    Os custos fixos, variáveis, taxas de cartão e plataforma são definidos individualmente em cada Receita. Aqui você define a estratégia global de divisão de lucros aplicada na margem sobre venda.
                                 </Text>
                             </Box>
                         </Group>
                     </Box>
+
+                    {totalProfit >= 100 && (
+                        <Alert color="red" icon={<AlertTriangle size={16} />} title="Soma de margens inválida">
+                            A soma de Lucro Empresa + Lucro Salário ({totalProfit}%) não pode atingir ou ultrapassar 100% na fórmula de margem sobre venda.
+                        </Alert>
+                    )}
+
+                    {totalProfit === 0 && (
+                        <Alert color="yellow" icon={<AlertTriangle size={16} />} title="Margem zerada">
+                            Com lucro total em 0%, o preço sugerido das receitas cobrirá apenas os custos e taxas.
+                        </Alert>
+                    )}
 
                     <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
                         <Stack gap="md">
@@ -83,7 +153,7 @@ function Settings() {
                                 label="Lucro da Empresa (%)"
                                 description="Reinvestimento e Fundo de Reserva."
                                 min={0}
-                                max={100}
+                                max={99}
                                 value={settings.companyProfitPercentage}
                                 onChange={(val) =>
                                     setSettings({ ...settings, companyProfitPercentage: Number(val) || 0 })
@@ -93,7 +163,7 @@ function Settings() {
                                 label="Lucro Salário (Pró-labore) (%)"
                                 description="Mão de obra do dono."
                                 min={0}
-                                max={100}
+                                max={99}
                                 value={settings.salaryProfitPercentage}
                                 onChange={(val) =>
                                     setSettings({ ...settings, salaryProfitPercentage: Number(val) || 0 })
@@ -107,15 +177,20 @@ function Settings() {
                         <Card withBorder radius="md" p="md" bg="#f8fafc">
                             <Text fw={700} size="sm" mb="xs">Como funciona:</Text>
                             <Stack gap={6} c="dimmed" fz="xs">
-                                <Text size="xs">• O preço sugerido da receita cobre primeiro os custos de insumos.</Text>
-                                <Text size="xs">• Em seguida, aplica-se os custos fixos/variáveis (definidos na receita).</Text>
-                                <Text size="xs">• Sobre esse montante, aplica-se a margem de lucro total definida aqui.</Text>
+                                <Text size="xs">• O custo base soma os ingredientes da ficha técnica + custos fixos e variáveis.</Text>
+                                <Text size="xs">• O preço sugerido usa margem sobre o preço de venda: Custo / (1 - Lucro% - Taxas%).</Text>
+                                <Text size="xs">• A receita exibe dois preços sugeridos: Venda Direta (com cartão) e Plataforma/iFood.</Text>
                             </Stack>
                         </Card>
                     </SimpleGrid>
 
                     <Group justify="flex-end">
-                        <Button leftSection={<Save size={16} />} onClick={handleSave} loading={saving}>
+                        <Button
+                            leftSection={<Save size={16} />}
+                            onClick={handleSave}
+                            loading={saving}
+                            disabled={totalProfit >= 100}
+                        >
                             Salvar Configurações
                         </Button>
                     </Group>

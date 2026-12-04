@@ -10,6 +10,14 @@ interface ClientModalProps {
     onSaved: (createdClient?: Client) => void;
 }
 
+function formatPhoneBR(raw: string): string {
+    const digits = raw.replace(/\D/g, '').slice(0, 11);
+    if (digits.length <= 2) return digits.length ? `(${digits}` : '';
+    if (digits.length <= 6) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
+    if (digits.length <= 10) return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
+    return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;
+}
+
 export function ClientModal({ opened, onClose, client, onSaved }: ClientModalProps) {
     const [saving, setSaving] = useState(false);
     const [form, setForm] = useState({
@@ -38,9 +46,19 @@ export function ClientModal({ opened, onClose, client, onSaved }: ClientModalPro
         try {
             if (client) {
                 await api.updateClient(client.id, form);
+                notifications.show({
+                    title: 'Sucesso',
+                    message: 'Cliente atualizado com sucesso!',
+                    color: 'emerald',
+                });
                 onSaved();
             } else {
                 const res = await api.createClient(form);
+                notifications.show({
+                    title: 'Sucesso',
+                    message: 'Cliente cadastrado com sucesso!',
+                    color: 'emerald',
+                });
                 onSaved({
                     id: res.data,
                     ...form,
@@ -49,7 +67,11 @@ export function ClientModal({ opened, onClose, client, onSaved }: ClientModalPro
             onClose();
         } catch (error) {
             console.error('Error saving client:', error);
-            notifications.show({ title: 'Erro', message: 'Erro ao salvar cliente.', color: 'red' });
+            notifications.show({
+                title: 'Erro',
+                message: error instanceof Error ? error.message : 'Erro ao salvar cliente.',
+                color: 'red',
+            });
         } finally {
             setSaving(false);
         }
@@ -72,24 +94,22 @@ export function ClientModal({ opened, onClose, client, onSaved }: ClientModalPro
                         onChange={(e) => setForm({ ...form, name: e.currentTarget.value })}
                     />
                     <TextInput
-                        label="E-mail"
+                        label="Telefone / WhatsApp"
+                        placeholder="(11) 99999-9999"
+                        required
+                        value={form.phone}
+                        onChange={(e) => setForm({ ...form, phone: formatPhoneBR(e.currentTarget.value) })}
+                    />
+                    <TextInput
+                        label="E-mail (opcional)"
                         type="email"
                         placeholder="maria@email.com"
-                        required
                         value={form.email}
                         onChange={(e) => setForm({ ...form, email: e.currentTarget.value })}
                     />
                     <TextInput
-                        label="Telefone"
-                        placeholder="(11) 99999-9999"
-                        required
-                        value={form.phone}
-                        onChange={(e) => setForm({ ...form, phone: e.currentTarget.value })}
-                    />
-                    <TextInput
-                        label="Localização"
+                        label="Localização (opcional)"
                         placeholder="Centro, São Paulo"
-                        required
                         value={form.location}
                         onChange={(e) => setForm({ ...form, location: e.currentTarget.value })}
                     />
