@@ -23,7 +23,13 @@ function isRunningStandalone(): boolean {
     );
 }
 
-export function InstallAppButton({ onInstalled }: { onInstalled?: () => void }) {
+export function InstallAppButton({
+    onInstalled,
+    compact = false,
+}: {
+    onInstalled?: () => void;
+    compact?: boolean;
+}) {
     const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
     const [iosModalOpen, setIosModalOpen] = useState(false);
     const [isStandalone, setIsStandalone] = useState(isRunningStandalone);
@@ -68,16 +74,28 @@ export function InstallAppButton({ onInstalled }: { onInstalled?: () => void }) 
 
     return (
         <>
-            <Button
-                variant="light"
-                color="emerald"
-                fullWidth
-                size="xs"
-                leftSection={<Download size={15} />}
-                onClick={handleClick}
-            >
-                Instalar App
-            </Button>
+            {compact ? (
+                <ActionIcon
+                    variant="light"
+                    color="emerald"
+                    size="lg"
+                    aria-label="Instalar App"
+                    onClick={handleClick}
+                >
+                    <Download size={18} />
+                </ActionIcon>
+            ) : (
+                <Button
+                    variant="light"
+                    color="emerald"
+                    fullWidth
+                    size="xs"
+                    leftSection={<Download size={15} />}
+                    onClick={handleClick}
+                >
+                    Instalar App
+                </Button>
+            )}
 
             <Modal
                 opened={iosModalOpen}

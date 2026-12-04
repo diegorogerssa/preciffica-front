@@ -12,7 +12,7 @@ import { notifications } from '@mantine/notifications';
 import { api, type Order, type Recipe, type Client } from '../services/api';
 import { ClientModal } from '../components/ClientModal';
 import { ConfirmModal } from '../components/ConfirmModal';
-import { formatCurrency } from '../utils/format';
+import { formatCurrency, toNumeric, DECIMAL_SEPARATORS } from '../utils/format';
 import { ORDER_STATUS_OPTIONS, getOrderStatusMeta } from '../utils/orderStatus';
 
 interface CartItem {
@@ -37,11 +37,11 @@ function Orders() {
     const [isFormOpen, setIsFormOpen] = useState(false);
     const [editingOrderId, setEditingOrderId] = useState<number | null>(null);
     const [selectedRecipeId, setSelectedRecipeId] = useState<string | null>(null);
-    const [qty, setQty] = useState(1);
+    const [qty, setQty] = useState<number | string>(1);
     const [cart, setCart] = useState<CartItem[]>([]);
     const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
     const [platform, setPlatform] = useState('direct');
-    const [deliveryFee, setDeliveryFee] = useState(0);
+    const [deliveryFee, setDeliveryFee] = useState<number | string>('');
     const [orderStatus, setOrderStatus] = useState('Pending');
     const [orderDate, setOrderDate] = useState(new Date().toISOString().split('T')[0]);
     const [submitting, setSubmitting] = useState(false);
@@ -83,7 +83,7 @@ function Orders() {
         setCart([]);
         setSelectedClientId(null);
         setPlatform('direct');
-        setDeliveryFee(0);
+        setDeliveryFee('');
         setOrderStatus('Pending');
         setOrderDate(new Date().toISOString().split('T')[0]);
     };
@@ -97,7 +97,7 @@ function Orders() {
         setEditingOrderId(order.id);
         setSelectedClientId(String(order.clientId));
         setPlatform(order.saleType?.toLowerCase() === 'platform' ? 'ifood' : 'direct');
-        setDeliveryFee(order.deliveryFee || 0);
+        setDeliveryFee(order.deliveryFee && order.deliveryFee > 0 ? order.deliveryFee : '');
         setOrderStatus(order.status || 'Pending');
         setOrderDate(new Date(order.date).toISOString().split('T')[0]);
 
@@ -120,22 +120,23 @@ function Orders() {
         if (!selectedRecipeId) return;
         const recipe = recipes.find((r) => String(r.id) === selectedRecipeId);
         if (!recipe) return;
+        const parsedQty = Math.max(1, Math.floor(toNumeric(qty)) || 1);
 
         setCart((prev) => {
             const existing = prev.find((i) => i.recipe.id === recipe.id);
             if (existing) {
                 return prev.map((i) =>
-                    i.recipe.id === recipe.id ? { ...i, quantity: i.quantity + qty } : i
+                    i.recipe.id === recipe.id ? { ...i, quantity: i.quantity + parsedQty } : i
                 );
             }
-            return [...prev, { recipe, quantity: qty }];
+            return [...prev, { recipe, quantity: parsedQty }];
         });
         setSelectedRecipeId(null);
         setQty(1);
     };
 
-    const handleUpdateCartQuantity = (recipeId: number, newQty: number) => {
-        const safeQty = Math.max(1, Math.floor(newQty) || 1);
+    const handleUpdateCartQuantity = (recipeId: number, newQty: number | string) => {
+        const safeQty = Math.max(1, Math.floor(toNumeric(newQty)) || 1);
         setCart((prev) =>
             prev.map((i) => (i.recipe.id === recipeId ? { ...i, quantity: safeQty } : i))
         );
@@ -153,6 +154,7 @@ function Orders() {
         return r.suggestedPrice || r.cost || 0;
     };
 
+    const deliveryFeeNum = toNumeric(deliveryFee);
     const subtotal = cart.reduce((acc, item) => acc + getRecipePrice(item.recipe) * item.quantity, 0);
     const totalFees = cart.reduce((acc, item) => {
         const lineSub = getRecipePrice(item.recipe) * item.quantity;
@@ -162,7 +164,7 @@ function Orders() {
         const cardFee = item.recipe.cardFeePercentage ? lineSub * (item.recipe.cardFeePercentage / 100) : 0;
         return acc + platFee + cardFee;
     }, 0);
-    const totalCharge = subtotal + deliveryFee;
+    const totalCharge = subtotal + deliveryFeeNum;
     const totalCost = cart.reduce((acc, item) => acc + (item.recipe.cost || 0) * item.quantity, 0);
     const netProfit = subtotal - totalCost - totalFees;
 
@@ -181,7 +183,7 @@ function Orders() {
             recipeId: cart[0].recipe.id,
             items: cart.map((c) => ({ recipeId: c.recipe.id, quantity: c.quantity })),
             saleType: platform,
-            deliveryFee,
+            deliveryFee: deliveryFeeNum,
             date: new Date(`${orderDate}T12:00:00Z`).toISOString(),
             status: orderStatus,
         };
@@ -298,7 +300,7 @@ function Orders() {
 
     if (isFormOpen) {
         return (
-            <Stack gap="lg">
+            <Stack gap="lg" className="has-sticky-form-bar">
                 <Group justify="space-between" align="center" wrap="wrap" gap="sm">
                     <Title order={2}>
                         {editingOrderId ? `Editar Pedido #${editingOrderId}` : 'Novo Pedido (PDV)'}
@@ -340,8 +342,10 @@ function Orders() {
                                     <NumberInput
                                         w={{ base: 'calc(100% - 56px)', sm: 90 }}
                                         min={1}
+                                        placeholder="1"
+                                        inputMode="numeric"
                                         value={qty}
-                                        onChange={(val) => setQty(Number(val) || 1)}
+                                        onChange={setQty}
                                     />
                                     <Button onClick={handleAddToCart} disabled={!selectedRecipeId}>
                                         <Plus size={16} />
@@ -356,52 +360,100 @@ function Orders() {
                                         <Text size="sm">O carrinho está vazio</Text>
                                     </Stack>
                                 ) : (
-                                    <Table.ScrollContainer minWidth={420}>
-                                        <Table verticalSpacing="sm">
-                                        <Table.Thead>
-                                            <Table.Tr>
-                                                <Table.Th>Item</Table.Th>
-                                                <Table.Th>Qtd</Table.Th>
-                                                <Table.Th>Unitário</Table.Th>
-                                                <Table.Th>Subtotal</Table.Th>
-                                                <Table.Th />
-                                            </Table.Tr>
-                                        </Table.Thead>
-                                        <Table.Tbody>
+                                    <>
+                                        {/* Desktop Cart Table */}
+                                        <Box visibleFrom="sm">
+                                            <Table verticalSpacing="sm">
+                                                <Table.Thead>
+                                                    <Table.Tr>
+                                                        <Table.Th>Item</Table.Th>
+                                                        <Table.Th>Qtd</Table.Th>
+                                                        <Table.Th>Unitário</Table.Th>
+                                                        <Table.Th>Subtotal</Table.Th>
+                                                        <Table.Th />
+                                                    </Table.Tr>
+                                                </Table.Thead>
+                                                <Table.Tbody>
+                                                    {cart.map((item) => {
+                                                        const price = getRecipePrice(item.recipe);
+                                                        return (
+                                                            <Table.Tr key={item.recipe.id}>
+                                                                <Table.Td>{item.recipe.name}</Table.Td>
+                                                                <Table.Td>
+                                                                    <NumberInput
+                                                                        size="xs"
+                                                                        w={75}
+                                                                        min={1}
+                                                                        inputMode="numeric"
+                                                                        value={item.quantity}
+                                                                        onChange={(val) =>
+                                                                            handleUpdateCartQuantity(item.recipe.id, val)
+                                                                        }
+                                                                    />
+                                                                </Table.Td>
+                                                                <Table.Td>{formatCurrency(price)}</Table.Td>
+                                                                <Table.Td fw={600}>{formatCurrency(price * item.quantity)}</Table.Td>
+                                                                <Table.Td>
+                                                                    <ActionIcon
+                                                                        variant="subtle"
+                                                                        color="red"
+                                                                        aria-label="Remover item"
+                                                                        onClick={() => handleRemoveFromCart(item.recipe.id)}
+                                                                    >
+                                                                        <Trash2 size={15} />
+                                                                    </ActionIcon>
+                                                                </Table.Td>
+                                                            </Table.Tr>
+                                                        );
+                                                    })}
+                                                </Table.Tbody>
+                                            </Table>
+                                        </Box>
+
+                                        {/* Mobile Cart Cards (no horizontal scroll) */}
+                                        <Stack hiddenFrom="sm" gap="xs">
                                             {cart.map((item) => {
                                                 const price = getRecipePrice(item.recipe);
                                                 return (
-                                                    <Table.Tr key={item.recipe.id}>
-                                                        <Table.Td>{item.recipe.name}</Table.Td>
-                                                        <Table.Td>
-                                                            <NumberInput
-                                                                size="xs"
-                                                                w={75}
-                                                                min={1}
-                                                                value={item.quantity}
-                                                                onChange={(val) =>
-                                                                    handleUpdateCartQuantity(item.recipe.id, Number(val) || 1)
-                                                                }
-                                                            />
-                                                        </Table.Td>
-                                                        <Table.Td>{formatCurrency(price)}</Table.Td>
-                                                        <Table.Td fw={600}>{formatCurrency(price * item.quantity)}</Table.Td>
-                                                        <Table.Td>
+                                                    <Card key={item.recipe.id} withBorder radius="md" p="xs">
+                                                        <Group justify="space-between" wrap="nowrap" mb={6}>
+                                                            <Text fw={600} size="sm" truncate>{item.recipe.name}</Text>
                                                             <ActionIcon
-                                                                variant="subtle"
+                                                                variant="light"
                                                                 color="red"
+                                                                size="sm"
                                                                 aria-label="Remover item"
                                                                 onClick={() => handleRemoveFromCart(item.recipe.id)}
                                                             >
-                                                                <Trash2 size={15} />
+                                                                <Trash2 size={14} />
                                                             </ActionIcon>
-                                                        </Table.Td>
-                                                    </Table.Tr>
+                                                        </Group>
+                                                        <Group justify="space-between" align="center">
+                                                            <Group gap={6}>
+                                                                <Text size="xs" c="dimmed">Qtd:</Text>
+                                                                <NumberInput
+                                                                    size="xs"
+                                                                    w={75}
+                                                                    min={1}
+                                                                    inputMode="numeric"
+                                                                    value={item.quantity}
+                                                                    onChange={(val) =>
+                                                                        handleUpdateCartQuantity(item.recipe.id, val)
+                                                                    }
+                                                                />
+                                                            </Group>
+                                                            <Box style={{ textAlign: 'right' }}>
+                                                                <Text size="xs" c="dimmed">{formatCurrency(price)}/un</Text>
+                                                                <Text fw={700} size="sm" c="emerald.7">
+                                                                    {formatCurrency(price * item.quantity)}
+                                                                </Text>
+                                                            </Box>
+                                                        </Group>
+                                                    </Card>
                                                 );
                                             })}
-                                        </Table.Tbody>
-                                        </Table>
-                                    </Table.ScrollContainer>
+                                        </Stack>
+                                    </>
                                 )}
                                 <Divider my="sm" />
                                 <Group justify="space-between">
@@ -468,11 +520,14 @@ function Orders() {
                                     />
                                     <NumberInput
                                         label="Entrega (R$)"
+                                        placeholder="0,00"
                                         decimalScale={2}
-                                        fixedDecimalScale
+                                        decimalSeparator=","
+                                        allowedDecimalSeparators={DECIMAL_SEPARATORS}
+                                        inputMode="decimal"
                                         min={0}
                                         value={deliveryFee}
-                                        onChange={(val) => setDeliveryFee(Number(val) || 0)}
+                                        onChange={setDeliveryFee}
                                     />
                                 </Stack>
                             </Card>
@@ -485,7 +540,7 @@ function Orders() {
                                     </Group>
                                     <Group justify="space-between">
                                         <Text size="xs" c="gray.4">Entrega (+)</Text>
-                                        <Text size="xs">{formatCurrency(deliveryFee)}</Text>
+                                        <Text size="xs">{formatCurrency(deliveryFeeNum)}</Text>
                                     </Group>
                                     <Group justify="space-between">
                                         <Text size="xs" c="red.4">Taxas Totais (-)</Text>
@@ -509,6 +564,7 @@ function Orders() {
                                     <Button
                                         fullWidth
                                         mt="sm"
+                                        visibleFrom="md"
                                         leftSection={<CheckCircle size={16} />}
                                         onClick={handleSaveOrder}
                                         loading={submitting}
@@ -521,6 +577,24 @@ function Orders() {
                         </Stack>
                     </Grid.Col>
                 </Grid>
+
+                {/* Mobile sticky action bar */}
+                <Box className="form-sticky-bar" hiddenFrom="md">
+                    <Group justify="space-between" align="center" wrap="nowrap" gap="sm">
+                        <Box>
+                            <Text size="xs" c="dimmed">Total a Cobrar</Text>
+                            <Text fw={700} size="md" c="emerald.7">{formatCurrency(totalCharge)}</Text>
+                        </Box>
+                        <Button
+                            leftSection={<CheckCircle size={16} />}
+                            onClick={handleSaveOrder}
+                            loading={submitting}
+                            disabled={!selectedClientId || cart.length === 0}
+                        >
+                            {editingOrderId ? 'Salvar' : 'Finalizar'}
+                        </Button>
+                    </Group>
+                </Box>
 
                 <ClientModal
                     opened={clientModalOpened}
@@ -607,97 +681,184 @@ function Orders() {
                 ) : filteredOrders.length === 0 ? (
                     <Text ta="center" py="xl" c="dimmed">Nenhum pedido encontrado com os filtros aplicados.</Text>
                 ) : (
-                    <Table.ScrollContainer minWidth={720}>
-                        <Table highlightOnHover verticalSpacing="sm">
-                        <Table.Thead>
-                            <Table.Tr>
-                                <Table.Th>Data / ID</Table.Th>
-                                <Table.Th>Cliente</Table.Th>
-                                <Table.Th>Itens</Table.Th>
-                                <Table.Th>Total Venda</Table.Th>
-                                <Table.Th>Lucro Líquido</Table.Th>
-                                <Table.Th>Status</Table.Th>
-                                <Table.Th style={{ textAlign: 'right' }}>Ações</Table.Th>
-                            </Table.Tr>
-                        </Table.Thead>
-                        <Table.Tbody>
+                    <>
+                        {/* Desktop Orders Table */}
+                        <Box visibleFrom="sm">
+                            <Table.ScrollContainer minWidth={720}>
+                                <Table highlightOnHover verticalSpacing="sm">
+                                    <Table.Thead>
+                                        <Table.Tr>
+                                            <Table.Th>Data / ID</Table.Th>
+                                            <Table.Th>Cliente</Table.Th>
+                                            <Table.Th>Itens</Table.Th>
+                                            <Table.Th>Total Venda</Table.Th>
+                                            <Table.Th>Lucro Líquido</Table.Th>
+                                            <Table.Th>Status</Table.Th>
+                                            <Table.Th style={{ textAlign: 'right' }}>Ações</Table.Th>
+                                        </Table.Tr>
+                                    </Table.Thead>
+                                    <Table.Tbody>
+                                        {filteredOrders.map((order) => (
+                                            <Table.Tr key={order.id}>
+                                                <Table.Td>
+                                                    <Text fw={600} size="sm">
+                                                        {new Date(order.date).toLocaleDateString('pt-BR')}
+                                                    </Text>
+                                                    <Text size="xs" c="dimmed">#{order.id}</Text>
+                                                </Table.Td>
+                                                <Table.Td>
+                                                    <Group gap={6}>
+                                                        <User size={14} color="#64748b" />
+                                                        <Text size="sm">{order.clientName || `Cliente #${order.clientId}`}</Text>
+                                                    </Group>
+                                                </Table.Td>
+                                                <Table.Td>
+                                                    <Text size="sm" lineClamp={1}>{order.itemsSummary || '1 item'}</Text>
+                                                </Table.Td>
+                                                <Table.Td>
+                                                    <Text fw={600} size="sm">{formatCurrency(order.totalValue)}</Text>
+                                                </Table.Td>
+                                                <Table.Td>
+                                                    <Text
+                                                        fw={700}
+                                                        size="sm"
+                                                        c={order.netProfit >= 0 ? 'emerald.7' : 'red.6'}
+                                                    >
+                                                        {formatCurrency(order.netProfit)}
+                                                    </Text>
+                                                </Table.Td>
+                                                <Table.Td>
+                                                    <Select
+                                                        size="xs"
+                                                        w={135}
+                                                        value={order.status || 'Pending'}
+                                                        data={ORDER_STATUS_OPTIONS}
+                                                        onChange={(val) => handleQuickStatusChange(order.id, val)}
+                                                    />
+                                                </Table.Td>
+                                                <Table.Td>
+                                                    <Group gap={4} justify="flex-end" wrap="nowrap">
+                                                        <Tooltip label="Ver detalhes">
+                                                            <ActionIcon
+                                                                variant="subtle"
+                                                                color="gray"
+                                                                aria-label="Ver detalhes"
+                                                                onClick={() => setSelectedOrder(order)}
+                                                            >
+                                                                <Eye size={15} />
+                                                            </ActionIcon>
+                                                        </Tooltip>
+                                                        <Tooltip label="Editar pedido">
+                                                            <ActionIcon
+                                                                variant="subtle"
+                                                                color="blue"
+                                                                aria-label="Editar pedido"
+                                                                onClick={() => openEditOrder(order)}
+                                                            >
+                                                                <Pencil size={15} />
+                                                            </ActionIcon>
+                                                        </Tooltip>
+                                                        <Tooltip label="Excluir pedido">
+                                                            <ActionIcon
+                                                                variant="subtle"
+                                                                color="red"
+                                                                aria-label="Excluir pedido"
+                                                                onClick={() => setDeleteOrderId(order.id)}
+                                                            >
+                                                                <Trash2 size={15} />
+                                                            </ActionIcon>
+                                                        </Tooltip>
+                                                    </Group>
+                                                </Table.Td>
+                                            </Table.Tr>
+                                        ))}
+                                    </Table.Tbody>
+                                </Table>
+                            </Table.ScrollContainer>
+                        </Box>
+
+                        {/* Mobile Orders Cards (zero horizontal scroll) */}
+                        <Stack hiddenFrom="sm" gap="sm">
                             {filteredOrders.map((order) => (
-                                <Table.Tr key={order.id}>
-                                    <Table.Td>
-                                        <Text fw={600} size="sm">
-                                            {new Date(order.date).toLocaleDateString('pt-BR')}
-                                        </Text>
-                                        <Text size="xs" c="dimmed">#{order.id}</Text>
-                                    </Table.Td>
-                                    <Table.Td>
-                                        <Group gap={6}>
-                                            <User size={14} color="#64748b" />
-                                            <Text size="sm">{order.clientName || `Cliente #${order.clientId}`}</Text>
-                                        </Group>
-                                    </Table.Td>
-                                    <Table.Td>
-                                        <Text size="sm" lineClamp={1}>{order.itemsSummary || '1 item'}</Text>
-                                    </Table.Td>
-                                    <Table.Td>
-                                        <Text fw={600} size="sm">{formatCurrency(order.totalValue)}</Text>
-                                    </Table.Td>
-                                    <Table.Td>
-                                        <Text
-                                            fw={700}
-                                            size="sm"
-                                            c={order.netProfit >= 0 ? 'emerald.7' : 'red.6'}
-                                        >
-                                            {formatCurrency(order.netProfit)}
-                                        </Text>
-                                    </Table.Td>
-                                    <Table.Td>
+                                <Card key={order.id} withBorder radius="md" p="sm">
+                                    <Group justify="space-between" align="center" mb={6} gap="xs">
+                                        <Box>
+                                            <Text fw={700} size="sm">
+                                                #{order.id} • {new Date(order.date).toLocaleDateString('pt-BR')}
+                                            </Text>
+                                            <Group gap={4}>
+                                                <User size={13} color="#64748b" />
+                                                <Text size="xs" c="dimmed">
+                                                    {order.clientName || `Cliente #${order.clientId}`}
+                                                </Text>
+                                            </Group>
+                                        </Box>
                                         <Select
                                             size="xs"
-                                            w={135}
+                                            w={130}
                                             value={order.status || 'Pending'}
                                             data={ORDER_STATUS_OPTIONS}
                                             onChange={(val) => handleQuickStatusChange(order.id, val)}
                                         />
-                                    </Table.Td>
-                                    <Table.Td>
-                                        <Group gap={4} justify="flex-end" wrap="nowrap">
-                                            <Tooltip label="Ver detalhes">
-                                                <ActionIcon
-                                                    variant="subtle"
-                                                    color="gray"
-                                                    aria-label="Ver detalhes"
-                                                    onClick={() => setSelectedOrder(order)}
-                                                >
-                                                    <Eye size={15} />
-                                                </ActionIcon>
-                                            </Tooltip>
-                                            <Tooltip label="Editar pedido">
-                                                <ActionIcon
-                                                    variant="subtle"
-                                                    color="blue"
-                                                    aria-label="Editar pedido"
-                                                    onClick={() => openEditOrder(order)}
-                                                >
-                                                    <Pencil size={15} />
-                                                </ActionIcon>
-                                            </Tooltip>
-                                            <Tooltip label="Excluir pedido">
-                                                <ActionIcon
-                                                    variant="subtle"
-                                                    color="red"
-                                                    aria-label="Excluir pedido"
-                                                    onClick={() => setDeleteOrderId(order.id)}
-                                                >
-                                                    <Trash2 size={15} />
-                                                </ActionIcon>
-                                            </Tooltip>
-                                        </Group>
-                                    </Table.Td>
-                                </Table.Tr>
+                                    </Group>
+
+                                    <Text size="xs" c="dimmed" mb="xs" lineClamp={2}>
+                                        {order.itemsSummary || '1 item'}
+                                    </Text>
+
+                                    <Group justify="space-between" mb="xs">
+                                        <Box>
+                                            <Text size="xs" c="dimmed">Total Venda</Text>
+                                            <Text fw={700} size="sm">{formatCurrency(order.totalValue)}</Text>
+                                        </Box>
+                                        <Box style={{ textAlign: 'right' }}>
+                                            <Text size="xs" c="dimmed">Lucro Líquido</Text>
+                                            <Text
+                                                fw={700}
+                                                size="sm"
+                                                c={order.netProfit >= 0 ? 'emerald.7' : 'red.6'}
+                                            >
+                                                {formatCurrency(order.netProfit)}
+                                            </Text>
+                                        </Box>
+                                    </Group>
+
+                                    <Divider my="xs" />
+
+                                    <Group justify="space-between" gap="xs">
+                                        <Button
+                                            variant="light"
+                                            color="gray"
+                                            size="xs"
+                                            leftSection={<Eye size={14} />}
+                                            onClick={() => setSelectedOrder(order)}
+                                            style={{ flex: 1 }}
+                                        >
+                                            Detalhes
+                                        </Button>
+                                        <ActionIcon
+                                            variant="light"
+                                            color="blue"
+                                            size="lg"
+                                            aria-label="Editar pedido"
+                                            onClick={() => openEditOrder(order)}
+                                        >
+                                            <Pencil size={16} />
+                                        </ActionIcon>
+                                        <ActionIcon
+                                            variant="light"
+                                            color="red"
+                                            size="lg"
+                                            aria-label="Excluir pedido"
+                                            onClick={() => setDeleteOrderId(order.id)}
+                                        >
+                                            <Trash2 size={16} />
+                                        </ActionIcon>
+                                    </Group>
+                                </Card>
                             ))}
-                        </Table.Tbody>
-                        </Table>
-                    </Table.ScrollContainer>
+                        </Stack>
+                    </>
                 )}
             </Card>
 
@@ -733,7 +894,7 @@ function Orders() {
                         <Divider />
                         <Box>
                             <Text fw={700} size="sm" mb="xs">Itens do Pedido</Text>
-                            <Table.ScrollContainer minWidth={300}>
+                            <Table.ScrollContainer minWidth={280}>
                                 <Table verticalSpacing="xs">
                                     <Table.Thead>
                                         <Table.Tr>
@@ -789,15 +950,13 @@ function Orders() {
                             >
                                 Excluir
                             </Button>
-                            <Group gap="xs">
-                                <Button
-                                    size="xs"
-                                    leftSection={<Pencil size={14} />}
-                                    onClick={() => openEditOrder(selectedOrder)}
-                                >
-                                    Editar Pedido
-                                </Button>
-                            </Group>
+                            <Button
+                                size="xs"
+                                leftSection={<Pencil size={14} />}
+                                onClick={() => openEditOrder(selectedOrder)}
+                            >
+                                Editar Pedido
+                            </Button>
                         </Group>
                     </Stack>
                 )}

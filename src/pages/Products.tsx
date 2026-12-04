@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import {
     Button, TextInput, NumberInput, Select, Table, Modal, Drawer,
-    Badge, Group, Stack, Card, Text, Title, ActionIcon, Box, Loader, Alert, SimpleGrid
+    Badge, Group, Stack, Card, Text, Title, ActionIcon, Box, Loader, Alert, SimpleGrid, Divider
 } from '@mantine/core';
 import {
     Plus, Search, Package, Store, Eye, Pencil, Trash2, TrendingUp,
@@ -11,7 +11,7 @@ import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip } from 'rec
 import { api, type Product, type PriceHistoryItem } from '../services/api';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { notifications } from '@mantine/notifications';
-import { formatCurrency } from '../utils/format';
+import { formatCurrency, toNumeric, DECIMAL_SEPARATORS } from '../utils/format';
 
 function Products() {
     const [products, setProducts] = useState<Product[]>([]);
@@ -24,22 +24,32 @@ function Products() {
     const [modalOpened, setModalOpened] = useState(false);
     const [editingProduct, setEditingProduct] = useState<Product | null>(null);
     const [saving, setSaving] = useState(false);
-    const [form, setForm] = useState({
+    const [form, setForm] = useState<{
+        name: string;
+        packageQuantity: number | string;
+        unit: string;
+        supplier: string;
+        price: number | string;
+    }>({
         name: '',
         packageQuantity: 1000,
         unit: 'g',
         supplier: '',
-        price: 0,
+        price: '',
     });
 
     // Drawer Detalhes
     const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
     const [priceHistory, setPriceHistory] = useState<PriceHistoryItem[]>([]);
     const [loadingHistory, setLoadingHistory] = useState(false);
-    const [newPurchase, setNewPurchase] = useState({
+    const [newPurchase, setNewPurchase] = useState<{
+        supplier: string;
+        date: string;
+        price: number | string;
+    }>({
         supplier: '',
         date: new Date().toISOString().split('T')[0],
-        price: 0,
+        price: '',
     });
     const [updatingPrice, setUpdatingPrice] = useState(false);
     const [deleteProductId, setDeleteProductId] = useState<number | null>(null);
@@ -84,7 +94,7 @@ function Products() {
 
     const openCreateModal = () => {
         setEditingProduct(null);
-        setForm({ name: '', packageQuantity: 1000, unit: 'g', supplier: '', price: 0 });
+        setForm({ name: '', packageQuantity: 1000, unit: 'g', supplier: '', price: '' });
         setModalOpened(true);
     };
 
@@ -95,24 +105,44 @@ function Products() {
             packageQuantity: product.packageQuantity,
             unit: product.unit || 'g',
             supplier: product.supplier || '',
-            price: product.price,
+            price: product.price > 0 ? product.price : '',
         });
         setModalOpened(true);
     };
 
     const handleSaveProduct = async (e: React.FormEvent) => {
         e.preventDefault();
+        const pkgQty = toNumeric(form.packageQuantity);
+        const priceVal = toNumeric(form.price);
+
+        if (pkgQty <= 0) {
+            notifications.show({
+                title: 'Atenção',
+                message: 'Informe uma quantidade de embalagem maior que zero.',
+                color: 'yellow',
+            });
+            return;
+        }
+
         setSaving(true);
+        const payload = {
+            name: form.name,
+            packageQuantity: pkgQty,
+            unit: form.unit,
+            supplier: form.supplier,
+            price: priceVal,
+        };
+
         try {
             if (editingProduct) {
-                await api.updateProduct(editingProduct.id, form);
+                await api.updateProduct(editingProduct.id, payload);
                 notifications.show({
                     title: 'Sucesso',
                     message: 'Ingrediente atualizado com sucesso!',
                     color: 'emerald',
                 });
             } else {
-                await api.createProduct(form);
+                await api.createProduct(payload);
                 notifications.show({
                     title: 'Sucesso',
                     message: 'Ingrediente cadastrado com sucesso!',
@@ -159,7 +189,7 @@ function Products() {
         setNewPurchase({
             supplier: product.supplier || '',
             date: new Date().toISOString().split('T')[0],
-            price: product.price,
+            price: '',
         });
         loadPriceHistory(product.id);
     };
@@ -167,12 +197,13 @@ function Products() {
     const handleAddPurchase = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!selectedProduct) return;
+        const priceVal = toNumeric(newPurchase.price);
         setUpdatingPrice(true);
         try {
             await api.addProductPurchase(selectedProduct.id, {
                 supplier: newPurchase.supplier,
                 purchaseDate: new Date(`${newPurchase.date}T12:00:00Z`).toISOString(),
-                price: newPurchase.price,
+                price: priceVal,
             });
             notifications.show({
                 title: 'Compra registrada',
@@ -184,8 +215,9 @@ function Products() {
             setSelectedProduct({
                 ...selectedProduct,
                 supplier: newPurchase.supplier || selectedProduct.supplier,
-                price: newPurchase.price,
+                price: priceVal,
             });
+            setNewPurchase((prev) => ({ ...prev, price: '' }));
         } catch (error) {
             console.error('Error registering purchase:', error);
             notifications.show({
@@ -302,18 +334,108 @@ function Products() {
                         Nenhum ingrediente encontrado para "{search}".
                     </Text>
                 ) : (
-                    <Table.ScrollContainer minWidth={640}>
-                        <Table highlightOnHover verticalSpacing="sm">
-                        <Table.Thead>
-                            <Table.Tr>
-                                <Table.Th>Ingrediente</Table.Th>
-                                <Table.Th>Último Fornecedor</Table.Th>
-                                <Table.Th>Embalagem</Table.Th>
-                                <Table.Th>Preço Atual</Table.Th>
-                                <Table.Th style={{ textAlign: 'right' }}>Ações</Table.Th>
-                            </Table.Tr>
-                        </Table.Thead>
-                        <Table.Tbody>
+                    <>
+                        {/* Desktop Table */}
+                        <Box visibleFrom="sm">
+                            <Table.ScrollContainer minWidth={640}>
+                                <Table highlightOnHover verticalSpacing="sm">
+                                    <Table.Thead>
+                                        <Table.Tr>
+                                            <Table.Th>Ingrediente</Table.Th>
+                                            <Table.Th>Último Fornecedor</Table.Th>
+                                            <Table.Th>Embalagem</Table.Th>
+                                            <Table.Th>Preço Atual</Table.Th>
+                                            <Table.Th style={{ textAlign: 'right' }}>Ações</Table.Th>
+                                        </Table.Tr>
+                                    </Table.Thead>
+                                    <Table.Tbody>
+                                        {filteredProducts.map((product) => {
+                                            const unit = product.unit || 'g';
+                                            const unitPrice = product.packageQuantity > 0
+                                                ? product.price / product.packageQuantity
+                                                : 0;
+
+                                            return (
+                                                <Table.Tr key={product.id}>
+                                                    <Table.Td>
+                                                        <Group gap="sm">
+                                                            <Box
+                                                                style={{
+                                                                    width: 34,
+                                                                    height: 34,
+                                                                    borderRadius: 8,
+                                                                    backgroundColor: '#ecfdf5',
+                                                                    color: '#059669',
+                                                                    display: 'flex',
+                                                                    alignItems: 'center',
+                                                                    justifyContent: 'center',
+                                                                }}
+                                                            >
+                                                                <Package size={16} />
+                                                            </Box>
+                                                            <Box>
+                                                                <Text fw={600} size="sm">{product.name}</Text>
+                                                                <Text size="xs" c="dimmed">Ref: #{product.id}</Text>
+                                                            </Box>
+                                                        </Group>
+                                                    </Table.Td>
+                                                    <Table.Td>
+                                                        <Group gap={6} c="dimmed">
+                                                            <Store size={14} />
+                                                            <Text size="sm">{product.supplier || '—'}</Text>
+                                                        </Group>
+                                                    </Table.Td>
+                                                    <Table.Td>
+                                                        <Badge variant="light" color="gray" radius="sm">
+                                                            {product.packageQuantity} {unit}
+                                                        </Badge>
+                                                    </Table.Td>
+                                                    <Table.Td>
+                                                        <Text fw={700} size="sm" c="emerald.7">
+                                                            {formatCurrency(product.price)}
+                                                        </Text>
+                                                        <Text size="xs" c="dimmed">
+                                                            R$ {unitPrice.toFixed(4).replace('.', ',')} / {unit}
+                                                        </Text>
+                                                    </Table.Td>
+                                                    <Table.Td>
+                                                        <Group gap="xs" justify="flex-end">
+                                                            <Button
+                                                                variant="subtle"
+                                                                size="xs"
+                                                                leftSection={<Eye size={14} />}
+                                                                onClick={() => openDetailsDrawer(product)}
+                                                            >
+                                                                Histórico
+                                                            </Button>
+                                                            <ActionIcon
+                                                                variant="subtle"
+                                                                color="blue"
+                                                                aria-label="Editar"
+                                                                onClick={() => openEditModal(product)}
+                                                            >
+                                                                <Pencil size={16} />
+                                                            </ActionIcon>
+                                                            <ActionIcon
+                                                                variant="subtle"
+                                                                color="red"
+                                                                aria-label="Deletar"
+                                                                onClick={() => setDeleteProductId(product.id)}
+                                                            >
+                                                                <Trash2 size={16} />
+                                                            </ActionIcon>
+                                                        </Group>
+                                                    </Table.Td>
+                                                </Table.Tr>
+                                            );
+                                        })}
+                                    </Table.Tbody>
+                                </Table>
+                            </Table.ScrollContainer>
+                        </Box>
+
+                        {/* Mobile Cards (zero horizontal scroll) */}
+                        <Stack hiddenFrom="sm" gap="sm">
                             {filteredProducts.map((product) => {
                                 const unit = product.unit || 'g';
                                 const unitPrice = product.packageQuantity > 0
@@ -321,9 +443,9 @@ function Products() {
                                     : 0;
 
                                 return (
-                                    <Table.Tr key={product.id}>
-                                        <Table.Td>
-                                            <Group gap="sm">
+                                    <Card key={product.id} withBorder radius="md" p="sm">
+                                        <Group justify="space-between" align="flex-start" wrap="nowrap" gap="xs">
+                                            <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
                                                 <Box
                                                     style={{
                                                         width: 34,
@@ -334,69 +456,72 @@ function Products() {
                                                         display: 'flex',
                                                         alignItems: 'center',
                                                         justifyContent: 'center',
+                                                        flexShrink: 0,
                                                     }}
                                                 >
                                                     <Package size={16} />
                                                 </Box>
-                                                <Box>
-                                                    <Text fw={600} size="sm">{product.name}</Text>
-                                                    <Text size="xs" c="dimmed">Ref: #{product.id}</Text>
+                                                <Box style={{ minWidth: 0 }}>
+                                                    <Text fw={700} size="sm" truncate>{product.name}</Text>
+                                                    <Group gap={6} mt={2}>
+                                                        <Badge variant="light" color="gray" size="xs" radius="sm">
+                                                            {product.packageQuantity} {unit}
+                                                        </Badge>
+                                                        {product.supplier && (
+                                                            <Text size="xs" c="dimmed" truncate>
+                                                                {product.supplier}
+                                                            </Text>
+                                                        )}
+                                                    </Group>
                                                 </Box>
                                             </Group>
-                                        </Table.Td>
-                                        <Table.Td>
-                                            <Group gap={6} c="dimmed">
-                                                <Store size={14} />
-                                                <Text size="sm">{product.supplier || '—'}</Text>
-                                            </Group>
-                                        </Table.Td>
-                                        <Table.Td>
-                                            <Badge variant="light" color="gray" radius="sm">
-                                                {product.packageQuantity} {unit}
-                                            </Badge>
-                                        </Table.Td>
-                                        <Table.Td>
-                                            <Text fw={700} size="sm" c="emerald.7">
-                                                {formatCurrency(product.price)}
-                                            </Text>
-                                            <Text size="xs" c="dimmed">
-                                                R$ {unitPrice.toFixed(4).replace('.', ',')} / {unit}
-                                            </Text>
-                                        </Table.Td>
-                                        <Table.Td>
-                                            <Group gap="xs" justify="flex-end">
-                                                <Button
-                                                    variant="subtle"
-                                                    size="xs"
-                                                    leftSection={<Eye size={14} />}
-                                                    onClick={() => openDetailsDrawer(product)}
-                                                >
-                                                    Histórico
-                                                </Button>
-                                                <ActionIcon
-                                                    variant="subtle"
-                                                    color="blue"
-                                                    aria-label="Editar"
-                                                    onClick={() => openEditModal(product)}
-                                                >
-                                                    <Pencil size={16} />
-                                                </ActionIcon>
-                                                <ActionIcon
-                                                    variant="subtle"
-                                                    color="red"
-                                                    aria-label="Deletar"
-                                                    onClick={() => setDeleteProductId(product.id)}
-                                                >
-                                                    <Trash2 size={16} />
-                                                </ActionIcon>
-                                            </Group>
-                                        </Table.Td>
-                                    </Table.Tr>
+                                            <Box style={{ textAlign: 'right', flexShrink: 0 }}>
+                                                <Text fw={700} size="sm" c="emerald.7">
+                                                    {formatCurrency(product.price)}
+                                                </Text>
+                                                <Text size="xs" c="dimmed">
+                                                    R$ {unitPrice.toFixed(4).replace('.', ',')}/{unit}
+                                                </Text>
+                                            </Box>
+                                        </Group>
+
+                                        <Divider my="xs" />
+
+                                        <Group justify="space-between" gap="xs">
+                                            <Button
+                                                variant="light"
+                                                color="emerald"
+                                                size="xs"
+                                                leftSection={<History size={14} />}
+                                                onClick={() => openDetailsDrawer(product)}
+                                                style={{ flex: 1 }}
+                                            >
+                                                Histórico / Compra
+                                            </Button>
+                                            <ActionIcon
+                                                variant="light"
+                                                color="blue"
+                                                size="lg"
+                                                aria-label="Editar"
+                                                onClick={() => openEditModal(product)}
+                                            >
+                                                <Pencil size={16} />
+                                            </ActionIcon>
+                                            <ActionIcon
+                                                variant="light"
+                                                color="red"
+                                                size="lg"
+                                                aria-label="Deletar"
+                                                onClick={() => setDeleteProductId(product.id)}
+                                            >
+                                                <Trash2 size={16} />
+                                            </ActionIcon>
+                                        </Group>
+                                    </Card>
                                 );
                             })}
-                        </Table.Tbody>
-                        </Table>
-                    </Table.ScrollContainer>
+                        </Stack>
+                    </>
                 )}
             </Card>
 
@@ -419,10 +544,14 @@ function Products() {
                         <SimpleGrid cols={{ base: 1, sm: 2 }}>
                             <NumberInput
                                 label="Qtd. Embalagem"
+                                placeholder="Ex: 1000"
                                 min={1}
                                 required
+                                decimalSeparator=","
+                                allowedDecimalSeparators={DECIMAL_SEPARATORS}
+                                inputMode="decimal"
                                 value={form.packageQuantity}
-                                onChange={(val) => setForm({ ...form, packageQuantity: Number(val) || 0 })}
+                                onChange={(val) => setForm({ ...form, packageQuantity: val })}
                             />
                             <Select
                                 label="Unidade"
@@ -445,12 +574,15 @@ function Products() {
                         />
                         <NumberInput
                             label="Preço Pago (R$)"
+                            placeholder="0,00"
                             decimalScale={2}
-                            fixedDecimalScale
+                            decimalSeparator=","
+                            allowedDecimalSeparators={DECIMAL_SEPARATORS}
+                            inputMode="decimal"
                             min={0}
                             required
                             value={form.price}
-                            onChange={(val) => setForm({ ...form, price: Number(val) || 0 })}
+                            onChange={(val) => setForm({ ...form, price: val })}
                         />
                         <Group justify="flex-end" mt="md">
                             <Button variant="default" onClick={() => setModalOpened(false)} disabled={saving}>
@@ -475,7 +607,7 @@ function Products() {
                         <Box>
                             <Text fw={700} size="lg">{selectedProduct.name}</Text>
                             <Text size="xs" c="dimmed">
-                                Embalagem: {selectedProduct.packageQuantity} {selectedProduct.unit || 'g'}
+                                Embalagem: {selectedProduct.packageQuantity} {selectedProduct.unit || 'g'} • Atual: {formatCurrency(selectedProduct.price)}
                             </Text>
                         </Box>
                     ) : ''
@@ -534,12 +666,15 @@ function Products() {
                                         />
                                         <NumberInput
                                             label="Preço Pago (R$)"
+                                            placeholder="0,00"
                                             decimalScale={2}
-                                            fixedDecimalScale
+                                            decimalSeparator=","
+                                            allowedDecimalSeparators={DECIMAL_SEPARATORS}
+                                            inputMode="decimal"
                                             min={0}
                                             required
                                             value={newPurchase.price}
-                                            onChange={(val) => setNewPurchase({ ...newPurchase, price: Number(val) || 0 })}
+                                            onChange={(val) => setNewPurchase({ ...newPurchase, price: val })}
                                         />
                                     </SimpleGrid>
                                     <Button type="submit" fullWidth loading={updatingPrice}>
