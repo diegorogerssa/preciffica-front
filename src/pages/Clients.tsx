@@ -5,12 +5,16 @@ import {
 import { Plus, User, Mail, Phone, MapPin, Pencil, Trash2 } from 'lucide-react';
 import { api, type Client } from '../services/api';
 import { ClientModal } from '../components/ClientModal';
+import { ConfirmModal } from '../components/ConfirmModal';
+import { notifications } from '@mantine/notifications';
 
 function Clients() {
     const [clients, setClients] = useState<Client[]>([]);
     const [loading, setLoading] = useState(true);
     const [modalOpened, setModalOpened] = useState(false);
     const [editingClient, setEditingClient] = useState<Client | null>(null);
+    const [deleteClientId, setDeleteClientId] = useState<number | null>(null);
+    const [deleting, setDeleting] = useState(false);
 
     useEffect(() => {
         loadClients();
@@ -29,14 +33,19 @@ function Clients() {
         }
     };
 
-    const handleDelete = async (id: number) => {
-        if (!confirm('Deseja realmente excluir este cliente?')) return;
+    const handleDelete = async () => {
+        if (!deleteClientId) return;
+        setDeleting(true);
         try {
-            await api.deleteClient(id);
+            await api.deleteClient(deleteClientId);
+            setDeleteClientId(null);
+            notifications.show({ title: 'Sucesso', message: 'Cliente excluído com sucesso.', color: 'emerald' });
             await loadClients();
         } catch (error) {
             console.error('Error deleting client:', error);
-            alert('Erro ao excluir cliente.');
+            notifications.show({ title: 'Erro', message: 'Erro ao excluir cliente.', color: 'red' });
+        } finally {
+            setDeleting(false);
         }
     };
 
@@ -107,7 +116,7 @@ function Clients() {
                                         variant="subtle"
                                         color="red"
                                         aria-label="Deletar"
-                                        onClick={() => handleDelete(client.id)}
+                                        onClick={() => setDeleteClientId(client.id)}
                                     >
                                         <Trash2 size={15} />
                                     </ActionIcon>
@@ -147,6 +156,15 @@ function Clients() {
                 onClose={() => setModalOpened(false)}
                 client={editingClient}
                 onSaved={loadClients}
+            />
+
+            <ConfirmModal
+                opened={!!deleteClientId}
+                onClose={() => setDeleteClientId(null)}
+                onConfirm={handleDelete}
+                title="Excluir Cliente"
+                message="Tem certeza que deseja excluir este cliente? Esta ação não pode ser desfeita."
+                loading={deleting}
             />
         </Stack>
     );

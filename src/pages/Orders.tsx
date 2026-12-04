@@ -4,6 +4,7 @@ import {
     Select, NumberInput, Grid, ActionIcon, Divider
 } from '@mantine/core';
 import { Plus, ShoppingBag, User, Trash2, CheckCircle, X } from 'lucide-react';
+import { notifications } from '@mantine/notifications';
 import { api, type Order, type Recipe, type Client } from '../services/api';
 import { ClientModal } from '../components/ClientModal';
 
@@ -87,7 +88,11 @@ function Orders() {
 
     const handleFinishOrder = async () => {
         if (!selectedClientId || cart.length === 0) {
-            alert('Selecione um cliente e adicione pelo menos um item ao carrinho.');
+            notifications.show({
+                title: 'Atenção',
+                message: 'Selecione um cliente e adicione pelo menos um item ao carrinho.',
+                color: 'yellow',
+            });
             return;
         }
         setSubmitting(true);
@@ -101,10 +106,11 @@ function Orders() {
             setSelectedClientId(null);
             setDeliveryFee(0);
             setIsCreating(false);
+            notifications.show({ title: 'Sucesso', message: 'Pedido finalizado com sucesso!', color: 'emerald' });
             await loadData();
         } catch (error) {
             console.error('Error creating order:', error);
-            alert('Erro ao finalizar pedido.');
+            notifications.show({ title: 'Erro', message: 'Erro ao finalizar pedido.', color: 'red' });
         } finally {
             setSubmitting(false);
         }

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Modal, TextInput, Button, Group, Stack } from '@mantine/core';
+import { notifications } from '@mantine/notifications';
 import { api, type Client } from '../services/api';
 
 interface ClientModalProps {
@@ -48,7 +49,7 @@ export function ClientModal({ opened, onClose, client, onSaved }: ClientModalPro
             onClose();
         } catch (error) {
             console.error('Error saving client:', error);
-            alert('Erro ao salvar cliente.');
+            notifications.show({ title: 'Erro', message: 'Erro ao salvar cliente.', color: 'red' });
         } finally {
             setSaving(false);
         }

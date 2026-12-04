@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import {
     Card, NumberInput, Button, Group, Stack, Text, Title, Box, SimpleGrid
 } from '@mantine/core';
+import { notifications } from '@mantine/notifications';
 import { Save, TrendingUp } from 'lucide-react';
 import { api } from '../services/api';
 
@@ -38,11 +39,11 @@ function Settings() {
         try {
             const response = await api.updateSettings(settings);
             if (response.isSuccess) {
-                alert('Configurações salvas com sucesso!');
+                notifications.show({ title: 'Sucesso', message: 'Configurações salvas com sucesso!', color: 'emerald' });
             }
         } catch (error) {
             console.error('Error saving settings:', error);
-            alert('Erro ao salvar configurações');
+            notifications.show({ title: 'Erro', message: 'Erro ao salvar configurações.', color: 'red' });
         } finally {
             setSaving(false);
         }
