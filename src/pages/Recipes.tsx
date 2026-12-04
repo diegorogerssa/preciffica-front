@@ -2,12 +2,12 @@ import { useState, useEffect, useMemo } from 'react';
 import {
     Button, Card, SimpleGrid, Group, Stack, Text, Title, Box, Badge,
     Modal, TextInput, NumberInput, Textarea, Grid, Divider, Select, Table,
-    ActionIcon, FileInput, Image, Loader, Alert, SegmentedControl, Tooltip, ScrollArea
+    ActionIcon, FileInput, Image, Loader, Alert, Tooltip, ScrollArea, Radio
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import {
     Plus, ChevronLeft, Save, Trash2, Upload, Pencil, Copy, Search,
-    AlertTriangle, RefreshCw, X, Check
+    AlertTriangle, RefreshCw, X, Check, Settings as SettingsIcon
 } from 'lucide-react';
 import { api, type Product, type Recipe, type GlobalSettings } from '../services/api';
 import { ConfirmModal } from '../components/ConfirmModal';
@@ -29,6 +29,7 @@ function Recipes() {
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [updatingAutoRecalc, setUpdatingAutoRecalc] = useState(false);
+    const [recipeConfigOpen, setRecipeConfigOpen] = useState(false);
 
     // Catalog filters
     const [search, setSearch] = useState('');
@@ -948,6 +949,9 @@ function Recipes() {
                     title="Adicionar Ingrediente"
                     centered
                     size="md"
+                    closeOnClickOutside={false}
+                    closeOnEscape={false}
+                    withCloseButton={false}
                 >
                     <Stack gap="md">
                         <TextInput
@@ -964,40 +968,61 @@ function Recipes() {
                                     : 'Nenhum ingrediente encontrado.'}
                             </Text>
                         ) : (
-                            <ScrollArea.Autosize mah={240}>
-                                <Stack gap="xs">
-                                    {availableProductsForModal.map((prod) => {
-                                        const isSelected = pickingProduct?.id === prod.id;
-                                        return (
-                                            <Card
-                                                key={prod.id}
-                                                withBorder
-                                                radius="md"
-                                                p="xs"
-                                                style={{
-                                                    cursor: 'pointer',
-                                                    borderColor: isSelected ? '#059669' : undefined,
-                                                    backgroundColor: isSelected ? '#ecfdf5' : undefined,
-                                                }}
-                                                onClick={() => {
-                                                    setPickingProduct(prod);
-                                                    setPickingQty('');
-                                                }}
-                                            >
-                                                <Group justify="space-between" wrap="nowrap">
-                                                    <Box style={{ minWidth: 0 }}>
-                                                        <Text fw={600} size="sm" truncate>{prod.name}</Text>
-                                                        <Text size="xs" c="dimmed">
-                                                            {prod.packageQuantity} {prod.unit || 'g'} • {formatCurrency(prod.price)}
-                                                        </Text>
-                                                    </Box>
-                                                    {isSelected && <Check size={16} color="#059669" />}
-                                                </Group>
-                                            </Card>
-                                        );
-                                    })}
-                                </Stack>
-                            </ScrollArea.Autosize>
+                            <Stack gap={6}>
+                                <Group justify="space-between" align="center">
+                                    <Text size="xs" c="dimmed">
+                                        {availableProductsForModal.length} ingrediente(s) disponível(is)
+                                    </Text>
+                                    {availableProductsForModal.length > 3 && (
+                                        <Badge size="xs" variant="light" color="gray">
+                                            Role para ver mais ↕
+                                        </Badge>
+                                    )}
+                                </Group>
+                                <Box
+                                    style={{
+                                        border: '1px solid #e2e8f0',
+                                        borderRadius: 10,
+                                        padding: 6,
+                                        backgroundColor: '#f8fafc',
+                                    }}
+                                >
+                                    <ScrollArea.Autosize mah={230} type="always" offsetScrollbars>
+                                        <Stack gap="xs">
+                                            {availableProductsForModal.map((prod) => {
+                                                const isSelected = pickingProduct?.id === prod.id;
+                                                return (
+                                                    <Card
+                                                        key={prod.id}
+                                                        withBorder
+                                                        radius="md"
+                                                        p="xs"
+                                                        style={{
+                                                            cursor: 'pointer',
+                                                            borderColor: isSelected ? '#059669' : undefined,
+                                                            backgroundColor: isSelected ? '#ecfdf5' : '#ffffff',
+                                                        }}
+                                                        onClick={() => {
+                                                            setPickingProduct(prod);
+                                                            setPickingQty('');
+                                                        }}
+                                                    >
+                                                        <Group justify="space-between" wrap="nowrap">
+                                                            <Box style={{ minWidth: 0 }}>
+                                                                <Text fw={600} size="sm" truncate>{prod.name}</Text>
+                                                                <Text size="xs" c="dimmed">
+                                                                    {prod.packageQuantity} {prod.unit || 'g'} • {formatCurrency(prod.price)}
+                                                                </Text>
+                                                            </Box>
+                                                            {isSelected && <Check size={16} color="#059669" />}
+                                                        </Group>
+                                                    </Card>
+                                                );
+                                            })}
+                                        </Stack>
+                                    </ScrollArea.Autosize>
+                                </Box>
+                            </Stack>
                         )}
 
                         {pickingProduct && (
@@ -1068,53 +1093,46 @@ function Recipes() {
                     <Title order={2}>Catálogo de Receitas</Title>
                     <Text size="sm" c="dimmed">Gerencie suas fichas técnicas e precificação.</Text>
                 </Box>
-                <Button leftSection={<Plus size={16} />} onClick={openCreateForm}>
-                    Nova Receita
-                </Button>
+                <Group gap="xs">
+                    <Tooltip label="Configurações de Receitas">
+                        <ActionIcon
+                            variant="default"
+                            size="lg"
+                            aria-label="Configurações de Receitas"
+                            onClick={() => setRecipeConfigOpen(true)}
+                        >
+                            <SettingsIcon size={18} />
+                        </ActionIcon>
+                    </Tooltip>
+                    <Button leftSection={<Plus size={16} />} onClick={openCreateForm}>
+                        Nova Receita
+                    </Button>
+                </Group>
             </Group>
 
-            {/* Barra de filtros + preferência de recálculo de custo */}
+            {/* Barra de filtros */}
             <Card withBorder radius="md" p="md">
-                <Stack gap="sm">
-                    <Group gap="sm" wrap="wrap">
-                        <TextInput
-                            placeholder="Buscar receita por nome..."
-                            leftSection={<Search size={16} />}
-                            value={search}
-                            onChange={(e) => setSearch(e.currentTarget.value)}
-                            w={{ base: '100%', sm: 'auto' }}
-                            style={{ flex: 1, minWidth: 180 }}
-                        />
-                        <Select
-                            w={{ base: '100%', sm: 190 }}
-                            value={sortBy}
-                            onChange={(val) => setSortBy(val || 'name')}
-                            data={[
-                                { value: 'name', label: 'Ordenar: Nome (A-Z)' },
-                                { value: 'price_desc', label: 'Maior Preço' },
-                                { value: 'price_asc', label: 'Menor Preço' },
-                                { value: 'margin_desc', label: 'Maior Margem' },
-                            ]}
-                        />
-                    </Group>
-
-                    <Group justify="space-between" align="center" wrap="wrap" gap="xs">
-                        <Text size="xs" fw={600} c="dimmed">
-                            Quando o preço de um ingrediente mudar:
-                        </Text>
-                        <SegmentedControl
-                            size="xs"
-                            w={{ base: '100%', sm: 'auto' }}
-                            disabled={updatingAutoRecalc}
-                            value={settings.autoRecalculateRecipeCost ? 'auto' : 'manual'}
-                            onChange={handleToggleAutoRecalc}
-                            data={[
-                                { label: 'Congelado c/ aviso', value: 'manual' },
-                                { label: 'Recalcular auto', value: 'auto' },
-                            ]}
-                        />
-                    </Group>
-                </Stack>
+                <Group gap="sm" wrap="wrap">
+                    <TextInput
+                        placeholder="Buscar receita por nome..."
+                        leftSection={<Search size={16} />}
+                        value={search}
+                        onChange={(e) => setSearch(e.currentTarget.value)}
+                        w={{ base: '100%', sm: 'auto' }}
+                        style={{ flex: 1, minWidth: 180 }}
+                    />
+                    <Select
+                        w={{ base: '100%', sm: 190 }}
+                        value={sortBy}
+                        onChange={(val) => setSortBy(val || 'name')}
+                        data={[
+                            { value: 'name', label: 'Ordenar: Nome (A-Z)' },
+                            { value: 'price_desc', label: 'Maior Preço' },
+                            { value: 'price_asc', label: 'Menor Preço' },
+                            { value: 'margin_desc', label: 'Maior Margem' },
+                        ]}
+                    />
+                </Group>
             </Card>
 
             {recipes.length === 0 ? (
@@ -1324,6 +1342,83 @@ function Recipes() {
                         </Group>
                     </Stack>
                 )}
+            </Modal>
+
+            {/* Modal Configurações de Receitas */}
+            <Modal
+                opened={recipeConfigOpen}
+                onClose={() => setRecipeConfigOpen(false)}
+                title="Configurações de Receitas"
+                centered
+                size="md"
+                closeOnClickOutside={false}
+                closeOnEscape={false}
+                withCloseButton={false}
+            >
+                <Stack gap="md">
+                    <Box>
+                        <Text fw={700} size="sm" mb={4}>
+                            Quando o preço de um ingrediente mudar:
+                        </Text>
+                        <Text size="xs" c="dimmed" mb="sm">
+                            Escolha como o custo das receitas existentes deve reagir quando você atualizar o valor de compra de um insumo.
+                        </Text>
+
+                        <Radio.Group
+                            value={settings.autoRecalculateRecipeCost ? 'auto' : 'manual'}
+                            onChange={handleToggleAutoRecalc}
+                        >
+                            <Stack gap="xs">
+                                <Card
+                                    withBorder
+                                    radius="md"
+                                    p="sm"
+                                    style={{
+                                        cursor: updatingAutoRecalc ? 'wait' : 'pointer',
+                                        borderColor: !settings.autoRecalculateRecipeCost ? '#059669' : undefined,
+                                        backgroundColor: !settings.autoRecalculateRecipeCost ? '#ecfdf5' : undefined,
+                                    }}
+                                    onClick={() => !updatingAutoRecalc && handleToggleAutoRecalc('manual')}
+                                >
+                                    <Radio
+                                        value="manual"
+                                        disabled={updatingAutoRecalc}
+                                        label="Manter custo congelado e avisar"
+                                        description="Mantém o custo salvo na receita e exibe um alerta de insumo atualizado para você revisar manualmente."
+                                    />
+                                </Card>
+
+                                <Card
+                                    withBorder
+                                    radius="md"
+                                    p="sm"
+                                    style={{
+                                        cursor: updatingAutoRecalc ? 'wait' : 'pointer',
+                                        borderColor: settings.autoRecalculateRecipeCost ? '#059669' : undefined,
+                                        backgroundColor: settings.autoRecalculateRecipeCost ? '#ecfdf5' : undefined,
+                                    }}
+                                    onClick={() => !updatingAutoRecalc && handleToggleAutoRecalc('auto')}
+                                >
+                                    <Radio
+                                        value="auto"
+                                        disabled={updatingAutoRecalc}
+                                        label="Recalcular custos automaticamente"
+                                        description="Atualiza automaticamente o custo e os preços sugeridos das receitas afetadas (inclusive as que estiverem com aviso), preservando o Preço Final manual."
+                                    />
+                                </Card>
+                            </Stack>
+                        </Radio.Group>
+                    </Box>
+
+                    <Group justify="flex-end" mt="xs">
+                        <Button
+                            onClick={() => setRecipeConfigOpen(false)}
+                            loading={updatingAutoRecalc}
+                        >
+                            Fechar
+                        </Button>
+                    </Group>
+                </Stack>
             </Modal>
 
             <ConfirmModal

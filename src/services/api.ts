@@ -79,6 +79,8 @@ export interface Order {
     id: number;
     clientId: number;
     clientName?: string;
+    clientPhone?: string | null;
+    clientLocation?: string | null;
     recipeId: number;
     itemsSummary?: string;
     date: string;

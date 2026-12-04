@@ -2,11 +2,11 @@ import { useState, useEffect, useMemo } from 'react';
 import {
     Button, Card, Table, Badge, Group, Stack, Text, Title, Box,
     Select, NumberInput, Grid, ActionIcon, Divider, Modal, TextInput,
-    Loader, Alert, Tooltip, SimpleGrid
+    Loader, Alert, Tooltip, SimpleGrid, Checkbox
 } from '@mantine/core';
 import {
     Plus, ShoppingBag, User, Trash2, CheckCircle, X, Eye, Pencil,
-    Search, AlertTriangle, RefreshCw
+    Search, AlertTriangle, RefreshCw, Printer, ChevronDown, Check
 } from 'lucide-react';
 import { notifications } from '@mantine/notifications';
 import { api, type Order, type Recipe, type Client } from '../services/api';
@@ -14,6 +14,7 @@ import { ClientModal } from '../components/ClientModal';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { formatCurrency, toNumeric, DECIMAL_SEPARATORS } from '../utils/format';
 import { ORDER_STATUS_OPTIONS, getOrderStatusMeta } from '../utils/orderStatus';
+import { printOrdersA4 } from '../utils/printOrders';
 
 interface CartItem {
     recipe: Recipe;
@@ -46,8 +47,11 @@ function Orders() {
     const [orderDate, setOrderDate] = useState(new Date().toISOString().split('T')[0]);
     const [submitting, setSubmitting] = useState(false);
 
-    // Detail, delete & quick client modal
+    // Detail, delete, status modal, print selection & quick client modal
     const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+    const [statusModalOrder, setStatusModalOrder] = useState<Order | null>(null);
+    const [updatingStatus, setUpdatingStatus] = useState(false);
+    const [selectedPrintIds, setSelectedPrintIds] = useState<number[]>([]);
     const [deleteOrderId, setDeleteOrderId] = useState<number | null>(null);
     const [deleting, setDeleting] = useState(false);
     const [clientModalOpened, setClientModalOpened] = useState(false);
@@ -213,6 +217,7 @@ function Orders() {
 
     const handleQuickStatusChange = async (orderId: number, newStatus: string | null) => {
         if (!newStatus) return;
+        setUpdatingStatus(true);
         try {
             await api.updateOrderStatus(orderId, newStatus);
             setOrders((prev) =>
@@ -221,6 +226,7 @@ function Orders() {
             if (selectedOrder?.id === orderId) {
                 setSelectedOrder({ ...selectedOrder, status: newStatus });
             }
+            setStatusModalOrder(null);
             notifications.show({
                 title: 'Status atualizado',
                 message: `Pedido #${orderId} atualizado para ${getOrderStatusMeta(newStatus).label}.`,
@@ -233,7 +239,27 @@ function Orders() {
                 message: error instanceof Error ? error.message : 'Erro ao atualizar status.',
                 color: 'red',
             });
+        } finally {
+            setUpdatingStatus(false);
         }
+    };
+
+    const togglePrintSelection = (orderId: number) => {
+        setSelectedPrintIds((prev) =>
+            prev.includes(orderId) ? prev.filter((id) => id !== orderId) : [...prev, orderId]
+        );
+    };
+
+    const handlePrintOrders = (ordersToPrint: Order[]) => {
+        if (ordersToPrint.length === 0) {
+            notifications.show({
+                title: 'Atenção',
+                message: 'Nenhum pedido disponível para impressão.',
+                color: 'yellow',
+            });
+            return;
+        }
+        printOrdersA4(ordersToPrint);
     };
 
     const handleDeleteOrder = async () => {
@@ -610,17 +636,70 @@ function Orders() {
         );
     }
 
+    const selectedOrdersForPrint = filteredOrders.filter((o) =>
+        selectedPrintIds.includes(o.id)
+    );
+
+    const allFilteredSelected =
+        filteredOrders.length > 0 &&
+        filteredOrders.every((o) => selectedPrintIds.includes(o.id));
+
     return (
         <Stack gap="lg">
             <Group justify="space-between" align="center" wrap="wrap" gap="sm">
                 <Box>
                     <Title order={2}>Gestão de Pedidos</Title>
-                    <Text size="sm" c="dimmed">Registre vendas, acompanhe status e vincule clientes.</Text>
+                    <Text size="sm" c="dimmed">Registre vendas, acompanhe status e imprima pedidos em A4.</Text>
                 </Box>
-                <Button leftSection={<Plus size={16} />} onClick={openCreateOrder}>
-                    Novo Pedido
-                </Button>
+                <Group gap="xs" wrap="wrap">
+                    {filteredOrders.length > 0 && (
+                        <Button
+                            variant="default"
+                            leftSection={<Printer size={16} />}
+                            onClick={() =>
+                                handlePrintOrders(
+                                    selectedOrdersForPrint.length > 0 ? selectedOrdersForPrint : filteredOrders
+                                )
+                            }
+                        >
+                            {selectedOrdersForPrint.length > 0
+                                ? `Imprimir (${selectedOrdersForPrint.length})`
+                                : 'Imprimir A4'}
+                        </Button>
+                    )}
+                    <Button leftSection={<Plus size={16} />} onClick={openCreateOrder}>
+                        Novo Pedido
+                    </Button>
+                </Group>
             </Group>
+
+            {selectedOrdersForPrint.length > 0 && (
+                <Card withBorder radius="md" p="xs" bg="#ecfdf5" style={{ borderColor: '#a7f3d0' }}>
+                    <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+                        <Text size="xs" fw={600} c="emerald.9">
+                            {selectedOrdersForPrint.length} pedido(s) selecionado(s) para impressão A4
+                        </Text>
+                        <Group gap="xs">
+                            <Button
+                                size="compact-xs"
+                                variant="subtle"
+                                color="gray"
+                                onClick={() => setSelectedPrintIds([])}
+                            >
+                                Limpar seleção
+                            </Button>
+                            <Button
+                                size="compact-xs"
+                                color="emerald"
+                                leftSection={<Printer size={13} />}
+                                onClick={() => handlePrintOrders(selectedOrdersForPrint)}
+                            >
+                                Imprimir selecionados
+                            </Button>
+                        </Group>
+                    </Group>
+                </Card>
+            )}
 
             <Card withBorder radius="md" p="md">
                 <Group mb="md" gap="sm" wrap="wrap" align="flex-end">
@@ -684,10 +763,24 @@ function Orders() {
                     <>
                         {/* Desktop Orders Table */}
                         <Box visibleFrom="sm">
-                            <Table.ScrollContainer minWidth={720}>
+                            <Table.ScrollContainer minWidth={760}>
                                 <Table highlightOnHover verticalSpacing="sm">
                                     <Table.Thead>
                                         <Table.Tr>
+                                            <Table.Th w={36}>
+                                                <Checkbox
+                                                    aria-label="Selecionar todos para impressão"
+                                                    checked={allFilteredSelected}
+                                                    indeterminate={selectedOrdersForPrint.length > 0 && !allFilteredSelected}
+                                                    onChange={() => {
+                                                        if (allFilteredSelected) {
+                                                            setSelectedPrintIds([]);
+                                                        } else {
+                                                            setSelectedPrintIds(filteredOrders.map((o) => o.id));
+                                                        }
+                                                    }}
+                                                />
+                                            </Table.Th>
                                             <Table.Th>Data / ID</Table.Th>
                                             <Table.Th>Cliente</Table.Th>
                                             <Table.Th>Itens</Table.Th>
@@ -698,80 +791,104 @@ function Orders() {
                                         </Table.Tr>
                                     </Table.Thead>
                                     <Table.Tbody>
-                                        {filteredOrders.map((order) => (
-                                            <Table.Tr key={order.id}>
-                                                <Table.Td>
-                                                    <Text fw={600} size="sm">
-                                                        {new Date(order.date).toLocaleDateString('pt-BR')}
-                                                    </Text>
-                                                    <Text size="xs" c="dimmed">#{order.id}</Text>
-                                                </Table.Td>
-                                                <Table.Td>
-                                                    <Group gap={6}>
-                                                        <User size={14} color="#64748b" />
-                                                        <Text size="sm">{order.clientName || `Cliente #${order.clientId}`}</Text>
-                                                    </Group>
-                                                </Table.Td>
-                                                <Table.Td>
-                                                    <Text size="sm" lineClamp={1}>{order.itemsSummary || '1 item'}</Text>
-                                                </Table.Td>
-                                                <Table.Td>
-                                                    <Text fw={600} size="sm">{formatCurrency(order.totalValue)}</Text>
-                                                </Table.Td>
-                                                <Table.Td>
-                                                    <Text
-                                                        fw={700}
-                                                        size="sm"
-                                                        c={order.netProfit >= 0 ? 'emerald.7' : 'red.6'}
-                                                    >
-                                                        {formatCurrency(order.netProfit)}
-                                                    </Text>
-                                                </Table.Td>
-                                                <Table.Td>
-                                                    <Select
-                                                        size="xs"
-                                                        w={135}
-                                                        value={order.status || 'Pending'}
-                                                        data={ORDER_STATUS_OPTIONS}
-                                                        onChange={(val) => handleQuickStatusChange(order.id, val)}
-                                                    />
-                                                </Table.Td>
-                                                <Table.Td>
-                                                    <Group gap={4} justify="flex-end" wrap="nowrap">
-                                                        <Tooltip label="Ver detalhes">
-                                                            <ActionIcon
-                                                                variant="subtle"
-                                                                color="gray"
-                                                                aria-label="Ver detalhes"
-                                                                onClick={() => setSelectedOrder(order)}
-                                                            >
-                                                                <Eye size={15} />
-                                                            </ActionIcon>
-                                                        </Tooltip>
-                                                        <Tooltip label="Editar pedido">
-                                                            <ActionIcon
-                                                                variant="subtle"
-                                                                color="blue"
-                                                                aria-label="Editar pedido"
-                                                                onClick={() => openEditOrder(order)}
-                                                            >
-                                                                <Pencil size={15} />
-                                                            </ActionIcon>
-                                                        </Tooltip>
-                                                        <Tooltip label="Excluir pedido">
-                                                            <ActionIcon
-                                                                variant="subtle"
-                                                                color="red"
-                                                                aria-label="Excluir pedido"
-                                                                onClick={() => setDeleteOrderId(order.id)}
-                                                            >
-                                                                <Trash2 size={15} />
-                                                            </ActionIcon>
-                                                        </Tooltip>
-                                                    </Group>
-                                                </Table.Td>
-                                            </Table.Tr>
-                                        ))}
+                                        {filteredOrders.map((order) => {
+                                            const statusMeta = getOrderStatusMeta(order.status);
+                                            const isChecked = selectedPrintIds.includes(order.id);
+                                            return (
+                                                <Table.Tr key={order.id}>
+                                                    <Table.Td>
+                                                        <Checkbox
+                                                            aria-label={`Selecionar pedido #${order.id}`}
+                                                            checked={isChecked}
+                                                            onChange={() => togglePrintSelection(order.id)}
+                                                        />
+                                                    </Table.Td>
+                                                    <Table.Td>
+                                                        <Text fw={600} size="sm">
+                                                            {new Date(order.date).toLocaleDateString('pt-BR')}
+                                                        </Text>
+                                                        <Text size="xs" c="dimmed">#{order.id}</Text>
+                                                    </Table.Td>
+                                                    <Table.Td>
+                                                        <Group gap={6}>
+                                                            <User size={14} color="#64748b" />
+                                                            <Text size="sm">{order.clientName || `Cliente #${order.clientId}`}</Text>
+                                                        </Group>
+                                                    </Table.Td>
+                                                    <Table.Td>
+                                                        <Text size="sm" lineClamp={1}>{order.itemsSummary || '1 item'}</Text>
+                                                    </Table.Td>
+                                                    <Table.Td>
+                                                        <Text fw={600} size="sm">{formatCurrency(order.totalValue)}</Text>
+                                                    </Table.Td>
+                                                    <Table.Td>
+                                                        <Text
+                                                            fw={700}
+                                                            size="sm"
+                                                            c={order.netProfit >= 0 ? 'emerald.7' : 'red.6'}
+                                                        >
+                                                            {formatCurrency(order.netProfit)}
+                                                        </Text>
+                                                    </Table.Td>
+                                                    <Table.Td>
+                                                        <Button
+                                                            variant="light"
+                                                            color={statusMeta.color}
+                                                            size="compact-xs"
+                                                            radius="xl"
+                                                            rightSection={<ChevronDown size={13} />}
+                                                            onClick={() => setStatusModalOrder(order)}
+                                                        >
+                                                            {statusMeta.label}
+                                                        </Button>
+                                                    </Table.Td>
+                                                    <Table.Td>
+                                                        <Group gap={4} justify="flex-end" wrap="nowrap">
+                                                            <Tooltip label="Imprimir pedido">
+                                                                <ActionIcon
+                                                                    variant="subtle"
+                                                                    color="emerald"
+                                                                    aria-label="Imprimir pedido"
+                                                                    onClick={() => handlePrintOrders([order])}
+                                                                >
+                                                                    <Printer size={15} />
+                                                                </ActionIcon>
+                                                            </Tooltip>
+                                                            <Tooltip label="Ver detalhes">
+                                                                <ActionIcon
+                                                                    variant="subtle"
+                                                                    color="gray"
+                                                                    aria-label="Ver detalhes"
+                                                                    onClick={() => setSelectedOrder(order)}
+                                                                >
+                                                                    <Eye size={15} />
+                                                                </ActionIcon>
+                                                            </Tooltip>
+                                                            <Tooltip label="Editar pedido">
+                                                                <ActionIcon
+                                                                    variant="subtle"
+                                                                    color="blue"
+                                                                    aria-label="Editar pedido"
+                                                                    onClick={() => openEditOrder(order)}
+                                                                >
+                                                                    <Pencil size={15} />
+                                                                </ActionIcon>
+                                                            </Tooltip>
+                                                            <Tooltip label="Excluir pedido">
+                                                                <ActionIcon
+                                                                    variant="subtle"
+                                                                    color="red"
+                                                                    aria-label="Excluir pedido"
+                                                                    onClick={() => setDeleteOrderId(order.id)}
+                                                                >
+                                                                    <Trash2 size={15} />
+                                                                </ActionIcon>
+                                                            </Tooltip>
+                                                        </Group>
+                                                    </Table.Td>
+                                                </Table.Tr>
+                                            );
+                                        })}
                                     </Table.Tbody>
                                 </Table>
                             </Table.ScrollContainer>
@@ -779,84 +896,115 @@ function Orders() {
 
                         {/* Mobile Orders Cards (zero horizontal scroll) */}
                         <Stack hiddenFrom="sm" gap="sm">
-                            {filteredOrders.map((order) => (
-                                <Card key={order.id} withBorder radius="md" p="sm">
-                                    <Group justify="space-between" align="center" mb={6} gap="xs">
-                                        <Box>
-                                            <Text fw={700} size="sm">
-                                                #{order.id} • {new Date(order.date).toLocaleDateString('pt-BR')}
-                                            </Text>
-                                            <Group gap={4}>
-                                                <User size={13} color="#64748b" />
-                                                <Text size="xs" c="dimmed">
-                                                    {order.clientName || `Cliente #${order.clientId}`}
-                                                </Text>
+                            {filteredOrders.map((order) => {
+                                const statusMeta = getOrderStatusMeta(order.status);
+                                const isChecked = selectedPrintIds.includes(order.id);
+                                return (
+                                    <Card
+                                        key={order.id}
+                                        withBorder
+                                        radius="md"
+                                        p="sm"
+                                        style={{ borderColor: isChecked ? '#059669' : undefined }}
+                                    >
+                                        <Group justify="space-between" align="flex-start" mb={6} gap="xs" wrap="nowrap">
+                                            <Group gap="xs" align="flex-start" wrap="nowrap" style={{ minWidth: 0 }}>
+                                                <Checkbox
+                                                    mt={2}
+                                                    aria-label={`Selecionar pedido #${order.id}`}
+                                                    checked={isChecked}
+                                                    onChange={() => togglePrintSelection(order.id)}
+                                                />
+                                                <Box style={{ minWidth: 0 }}>
+                                                    <Text fw={700} size="sm">
+                                                        #{order.id} • {new Date(order.date).toLocaleDateString('pt-BR')}
+                                                    </Text>
+                                                    <Group gap={4} wrap="nowrap">
+                                                        <User size={13} color="#64748b" />
+                                                        <Text size="xs" c="dimmed" truncate>
+                                                            {order.clientName || `Cliente #${order.clientId}`}
+                                                        </Text>
+                                                    </Group>
+                                                </Box>
                                             </Group>
-                                        </Box>
-                                        <Select
-                                            size="xs"
-                                            w={130}
-                                            value={order.status || 'Pending'}
-                                            data={ORDER_STATUS_OPTIONS}
-                                            onChange={(val) => handleQuickStatusChange(order.id, val)}
-                                        />
-                                    </Group>
-
-                                    <Text size="xs" c="dimmed" mb="xs" lineClamp={2}>
-                                        {order.itemsSummary || '1 item'}
-                                    </Text>
-
-                                    <Group justify="space-between" mb="xs">
-                                        <Box>
-                                            <Text size="xs" c="dimmed">Total Venda</Text>
-                                            <Text fw={700} size="sm">{formatCurrency(order.totalValue)}</Text>
-                                        </Box>
-                                        <Box style={{ textAlign: 'right' }}>
-                                            <Text size="xs" c="dimmed">Lucro Líquido</Text>
-                                            <Text
-                                                fw={700}
-                                                size="sm"
-                                                c={order.netProfit >= 0 ? 'emerald.7' : 'red.6'}
+                                            <Button
+                                                variant="light"
+                                                color={statusMeta.color}
+                                                size="compact-xs"
+                                                radius="xl"
+                                                rightSection={<ChevronDown size={13} />}
+                                                style={{ flexShrink: 0 }}
+                                                onClick={() => setStatusModalOrder(order)}
                                             >
-                                                {formatCurrency(order.netProfit)}
-                                            </Text>
-                                        </Box>
-                                    </Group>
+                                                {statusMeta.label}
+                                            </Button>
+                                        </Group>
 
-                                    <Divider my="xs" />
+                                        <Text size="xs" c="dimmed" mb="xs" lineClamp={2}>
+                                            {order.itemsSummary || '1 item'}
+                                        </Text>
 
-                                    <Group justify="space-between" gap="xs">
-                                        <Button
-                                            variant="light"
-                                            color="gray"
-                                            size="xs"
-                                            leftSection={<Eye size={14} />}
-                                            onClick={() => setSelectedOrder(order)}
-                                            style={{ flex: 1 }}
-                                        >
-                                            Detalhes
-                                        </Button>
-                                        <ActionIcon
-                                            variant="light"
-                                            color="blue"
-                                            size="lg"
-                                            aria-label="Editar pedido"
-                                            onClick={() => openEditOrder(order)}
-                                        >
-                                            <Pencil size={16} />
-                                        </ActionIcon>
-                                        <ActionIcon
-                                            variant="light"
-                                            color="red"
-                                            size="lg"
-                                            aria-label="Excluir pedido"
-                                            onClick={() => setDeleteOrderId(order.id)}
-                                        >
-                                            <Trash2 size={16} />
-                                        </ActionIcon>
-                                    </Group>
-                                </Card>
-                            ))}
+                                        <Group justify="space-between" mb="xs">
+                                            <Box>
+                                                <Text size="xs" c="dimmed">Total Venda</Text>
+                                                <Text fw={700} size="sm">{formatCurrency(order.totalValue)}</Text>
+                                            </Box>
+                                            <Box style={{ textAlign: 'right' }}>
+                                                <Text size="xs" c="dimmed">Lucro Líquido</Text>
+                                                <Text
+                                                    fw={700}
+                                                    size="sm"
+                                                    c={order.netProfit >= 0 ? 'emerald.7' : 'red.6'}
+                                                >
+                                                    {formatCurrency(order.netProfit)}
+                                                </Text>
+                                            </Box>
+                                        </Group>
+
+                                        <Divider my="xs" />
+
+                                        <Group justify="space-between" gap="xs">
+                                            <Button
+                                                variant="light"
+                                                color="gray"
+                                                size="xs"
+                                                leftSection={<Eye size={14} />}
+                                                onClick={() => setSelectedOrder(order)}
+                                                style={{ flex: 1 }}
+                                            >
+                                                Detalhes
+                                            </Button>
+                                            <ActionIcon
+                                                variant="light"
+                                                color="emerald"
+                                                size="lg"
+                                                aria-label="Imprimir pedido"
+                                                onClick={() => handlePrintOrders([order])}
+                                            >
+                                                <Printer size={16} />
+                                            </ActionIcon>
+                                            <ActionIcon
+                                                variant="light"
+                                                color="blue"
+                                                size="lg"
+                                                aria-label="Editar pedido"
+                                                onClick={() => openEditOrder(order)}
+                                            >
+                                                <Pencil size={16} />
+                                            </ActionIcon>
+                                            <ActionIcon
+                                                variant="light"
+                                                color="red"
+                                                size="lg"
+                                                aria-label="Excluir pedido"
+                                                onClick={() => setDeleteOrderId(order.id)}
+                                            >
+                                                <Trash2 size={16} />
+                                            </ActionIcon>
+                                        </Group>
+                                    </Card>
+                                );
+                            })}
                         </Stack>
                     </>
                 )}
@@ -940,7 +1088,7 @@ function Orders() {
                             </Group>
                         </Stack>
 
-                        <Group justify="space-between" mt="sm">
+                        <Group justify="space-between" mt="sm" wrap="wrap" gap="xs">
                             <Button
                                 variant="light"
                                 color="red"
@@ -950,14 +1098,71 @@ function Orders() {
                             >
                                 Excluir
                             </Button>
-                            <Button
-                                size="xs"
-                                leftSection={<Pencil size={14} />}
-                                onClick={() => openEditOrder(selectedOrder)}
-                            >
-                                Editar Pedido
-                            </Button>
+                            <Group gap="xs">
+                                <Button
+                                    variant="default"
+                                    size="xs"
+                                    leftSection={<Printer size={14} />}
+                                    onClick={() => handlePrintOrders([selectedOrder])}
+                                >
+                                    Imprimir A4
+                                </Button>
+                                <Button
+                                    size="xs"
+                                    leftSection={<Pencil size={14} />}
+                                    onClick={() => openEditOrder(selectedOrder)}
+                                >
+                                    Editar Pedido
+                                </Button>
+                            </Group>
                         </Group>
+                    </Stack>
+                )}
+            </Modal>
+
+            {/* Modal Alterar Status (Mobile & Desktop friendly) */}
+            <Modal
+                opened={!!statusModalOrder}
+                onClose={() => setStatusModalOrder(null)}
+                title={statusModalOrder ? `Alterar Status — Pedido #${statusModalOrder.id}` : 'Alterar Status'}
+                centered
+                size="sm"
+            >
+                {statusModalOrder && (
+                    <Stack gap="sm">
+                        <Text size="xs" c="dimmed">
+                            Cliente: <strong>{statusModalOrder.clientName}</strong>
+                        </Text>
+                        <Stack gap="xs">
+                            {ORDER_STATUS_OPTIONS.map((opt) => {
+                                const meta = getOrderStatusMeta(opt.value);
+                                const isCurrent = (statusModalOrder.status || 'Pending') === opt.value;
+                                return (
+                                    <Button
+                                        key={opt.value}
+                                        variant={isCurrent ? 'filled' : 'light'}
+                                        color={meta.color}
+                                        size="md"
+                                        fullWidth
+                                        justify="space-between"
+                                        rightSection={isCurrent ? <Check size={16} /> : <span />}
+                                        loading={updatingStatus}
+                                        onClick={() => handleQuickStatusChange(statusModalOrder.id, opt.value)}
+                                    >
+                                        {opt.label}
+                                    </Button>
+                                );
+                            })}
+                        </Stack>
+                        <Button
+                            variant="default"
+                            size="xs"
+                            mt="xs"
+                            onClick={() => setStatusModalOrder(null)}
+                            disabled={updatingStatus}
+                        >
+                            Cancelar
+                        </Button>
                     </Stack>
                 )}
             </Modal>
