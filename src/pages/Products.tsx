@@ -41,7 +41,7 @@ function Products() {
         price: number | string;
     }>({
         name: '',
-        packageQuantity: 1000,
+        packageQuantity: '',
         unit: 'g',
         supplier: '',
         price: '',
@@ -103,7 +103,7 @@ function Products() {
 
     const openCreateModal = () => {
         setEditingProduct(null);
-        setForm({ name: '', packageQuantity: 1000, unit: 'g', supplier: '', price: '' });
+        setForm({ name: '', packageQuantity: '', unit: 'g', supplier: '', price: '' });
         setModalOpened(true);
     };
 
