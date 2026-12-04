@@ -25,13 +25,22 @@ export interface Product {
     supplier?: string;
 }
 
+export interface RecipeIngredient {
+    productId: number;
+    productName?: string;
+    quantity: number;
+    unit?: string;
+    cost?: number;
+}
+
 export interface Recipe {
     id: number;
     name: string;
     cost: number;
     suggestedPrice?: number;
     finalPrice?: number;
-    ingredients?: { productId: number; quantity: number }[];
+    imageUrl?: string;
+    ingredients?: RecipeIngredient[];
 }
 
 export interface Order {
@@ -187,6 +196,22 @@ class ApiService {
             method: 'POST',
             body: JSON.stringify({ cost, desiredMarginPercentage: marginPercentage }),
         });
+    }
+
+    async uploadRecipeImage(file: File): Promise<ApiResponse<string>> {
+        const formData = new FormData();
+        formData.append('file', file);
+
+        const response = await fetch(`${API_BASE_URL}/recipes/upload-image`, {
+            method: 'POST',
+            body: formData,
+        });
+
+        const payload = await response.json().catch(() => null);
+        if (!response.ok || (payload && payload.isSuccess === false)) {
+            throw new Error(payload?.message || `HTTP error! status: ${response.status}`);
+        }
+        return payload;
     }
 
     // Clients

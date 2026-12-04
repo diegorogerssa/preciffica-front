@@ -6,6 +6,8 @@ import {
 import { Plus, Search, Package, Store, Eye, Pencil, Trash2, TrendingUp, History } from 'lucide-react';
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip } from 'recharts';
 import { api, type Product } from '../services/api';
+import { ConfirmModal } from '../components/ConfirmModal';
+import { notifications } from '@mantine/notifications';
 
 interface PurchaseHistoryItem {
     price: number;
@@ -38,6 +40,8 @@ function Products() {
         price: 0,
     });
     const [updatingPrice, setUpdatingPrice] = useState(false);
+    const [deleteProductId, setDeleteProductId] = useState<number | null>(null);
+    const [deleting, setDeleting] = useState(false);
 
     useEffect(() => {
         loadProducts();
@@ -87,21 +91,26 @@ function Products() {
             await loadProducts();
         } catch (error) {
             console.error('Error saving product:', error);
-            alert('Erro ao salvar ingrediente.');
+            notifications.show({ title: 'Erro', message: 'Erro ao salvar ingrediente.', color: 'red' });
         } finally {
             setSaving(false);
         }
     };
 
-    const handleDelete = async (id: number) => {
-        if (!confirm('Deseja realmente excluir este ingrediente?')) return;
+    const handleDelete = async () => {
+        if (!deleteProductId) return;
+        setDeleting(true);
         try {
-            await api.deleteProduct(id);
-            if (selectedProduct?.id === id) setSelectedProduct(null);
+            await api.deleteProduct(deleteProductId);
+            if (selectedProduct?.id === deleteProductId) setSelectedProduct(null);
+            setDeleteProductId(null);
+            notifications.show({ title: 'Sucesso', message: 'Ingrediente excluído com sucesso.', color: 'emerald' });
             await loadProducts();
         } catch (error) {
             console.error('Error deleting product:', error);
-            alert('Erro ao excluir ingrediente.');
+            notifications.show({ title: 'Erro', message: 'Erro ao excluir ingrediente.', color: 'red' });
+        } finally {
+            setDeleting(false);
         }
     };
 
@@ -134,7 +143,7 @@ function Products() {
             });
         } catch (error) {
             console.error('Error updating price:', error);
-            alert('Erro ao atualizar preço.');
+            notifications.show({ title: 'Erro', message: 'Erro ao atualizar preço.', color: 'red' });
         } finally {
             setUpdatingPrice(false);
         }
@@ -266,7 +275,7 @@ function Products() {
                                                     variant="subtle"
                                                     color="red"
                                                     aria-label="Deletar"
-                                                    onClick={() => handleDelete(product.id)}
+                                                    onClick={() => setDeleteProductId(product.id)}
                                                 >
                                                     <Trash2 size={16} />
                                                 </ActionIcon>
@@ -439,6 +448,15 @@ function Products() {
                     </Stack>
                 )}
             </Drawer>
+
+            <ConfirmModal
+                opened={!!deleteProductId}
+                onClose={() => setDeleteProductId(null)}
+                onConfirm={handleDelete}
+                title="Excluir Ingrediente"
+                message="Tem certeza que deseja excluir este ingrediente? Esta ação não pode ser desfeita."
+                loading={deleting}
+            />
         </Stack>
     );
 }
