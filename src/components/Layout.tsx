@@ -1,14 +1,22 @@
-import { Outlet, Link, useLocation } from 'react-router-dom';
-import { ActionIcon } from '@mantine/core';
+import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
+import { ActionIcon, Box, Button, Divider, Group, Text, Tooltip } from '@mantine/core';
 import {
-    LayoutDashboard, Package, ChefHat, ShoppingCart, Users, Settings
+    LayoutDashboard, Package, ChefHat, ShoppingCart, Users, Settings, LogOut
 } from 'lucide-react';
 import { InstallAppButton, IosInstallBanner } from './InstallAppPrompt';
+import { useAuth } from '../contexts/authContextDef';
 
 function Layout() {
     const location = useLocation();
+    const navigate = useNavigate();
+    const { user, logout } = useAuth();
 
     const isActive = (path: string) => location.pathname === path;
+
+    const handleLogout = async () => {
+        await logout();
+        navigate('/login', { replace: true });
+    };
 
     const navItems = [
         { path: '/', icon: LayoutDashboard, label: 'Dashboard', shortLabel: 'Início' },
@@ -38,6 +46,17 @@ function Layout() {
                     >
                         <Settings size={20} />
                     </ActionIcon>
+                    <Tooltip label={user ? `Sair (@${user.username})` : 'Sair'}>
+                        <ActionIcon
+                            variant="subtle"
+                            color="red"
+                            size="lg"
+                            aria-label="Sair"
+                            onClick={handleLogout}
+                        >
+                            <LogOut size={19} />
+                        </ActionIcon>
+                    </Tooltip>
                 </div>
             </header>
 
@@ -81,6 +100,36 @@ function Layout() {
                         <Settings size={18} />
                         <span>Configurações</span>
                     </Link>
+
+                    {user && (
+                        <>
+                            <Divider my="xs" />
+                            <Box px={6} py={4}>
+                                <Group justify="space-between" wrap="nowrap" gap="xs">
+                                    <Box style={{ minWidth: 0 }}>
+                                        <Text size="xs" fw={700} truncate>
+                                            @{user.username}
+                                        </Text>
+                                        <Text size="xs" c="dimmed" truncate>
+                                            {user.email}
+                                        </Text>
+                                    </Box>
+                                </Group>
+                                <Button
+                                    variant="subtle"
+                                    color="red"
+                                    size="xs"
+                                    fullWidth
+                                    justify="flex-start"
+                                    leftSection={<LogOut size={15} />}
+                                    mt={6}
+                                    onClick={handleLogout}
+                                >
+                                    Sair
+                                </Button>
+                            </Box>
+                        </>
+                    )}
                 </div>
             </aside>
 
