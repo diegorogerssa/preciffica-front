@@ -4,6 +4,7 @@ import { ActionIcon, Drawer } from '@mantine/core';
 import {
     LayoutDashboard, Package, ChefHat, ShoppingCart, Users, Settings, Menu
 } from 'lucide-react';
+import { InstallAppButton, IosInstallBanner } from './InstallAppPrompt';
 
 function Layout() {
     const location = useLocation();
@@ -44,6 +45,7 @@ function Layout() {
             </nav>
 
             <div className="sidebar-footer">
+                <InstallAppButton onInstalled={onNavigate} />
                 <Link
                     to="/settings"
                     className={`nav-link ${isActive('/settings') ? 'active' : ''}`}
@@ -82,7 +84,7 @@ function Layout() {
                 size="xs"
                 padding="md"
             >
-                <div style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 80px)' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', height: 'calc(100dvh - 80px)' }}>
                     {renderNavContent(() => setMobileMenuOpen(false))}
                 </div>
             </Drawer>
@@ -101,6 +103,7 @@ function Layout() {
             </aside>
 
             <main className="main-content">
+                <IosInstallBanner />
                 <Outlet />
             </main>
         </div>

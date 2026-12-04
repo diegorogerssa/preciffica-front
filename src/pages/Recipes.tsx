@@ -397,8 +397,8 @@ function Recipes() {
     if (isFormOpen) {
         return (
             <Stack gap="lg">
-                <Group justify="space-between" align="center">
-                    <Group gap="sm">
+                <Group justify="space-between" align="center" wrap="wrap" gap="sm">
+                    <Group gap="sm" wrap="wrap">
                         <Button
                             variant="subtle"
                             color="gray"
@@ -411,7 +411,7 @@ function Recipes() {
                             {editingRecipeId ? `Editar Ficha Técnica #${editingRecipeId}` : 'Nova Ficha Técnica'}
                         </Text>
                     </Group>
-                    <Group>
+                    <Group gap="xs" wrap="wrap">
                         <Button variant="default" onClick={handleRequestCloseForm} disabled={saving}>
                             Cancelar
                         </Button>
@@ -442,11 +442,10 @@ function Recipes() {
                                             setIsDirty(true);
                                         }}
                                     />
-                                    <Group align="flex-end">
+                                    <SimpleGrid cols={{ base: 1, sm: 2 }}>
                                         <NumberInput
                                             label="Peso Final (g)"
                                             min={0}
-                                            w={200}
                                             value={finalWeight}
                                             onChange={(val) => {
                                                 setFinalWeight(Number(val) || 0);
@@ -459,10 +458,9 @@ function Recipes() {
                                             accept="image/png,image/jpeg,image/webp"
                                             leftSection={<Upload size={15} />}
                                             clearable
-                                            style={{ flex: 1 }}
                                             onChange={handleImageUpload}
                                         />
-                                    </Group>
+                                    </SimpleGrid>
                                     {imageStatus === 'uploading' && (
                                         <Group gap="xs">
                                             <Loader size="xs" />
@@ -504,7 +502,7 @@ function Recipes() {
                                     )}
                                     <Divider my="xs" />
                                     <Text fw={600} size="xs" c="dimmed">% Taxas & Impostos da Receita</Text>
-                                    <SimpleGrid cols={2}>
+                                    <SimpleGrid cols={{ base: 1, sm: 2 }}>
                                         <NumberInput
                                             label="Custos Fixos/Impostos (%)"
                                             min={0}
@@ -550,12 +548,12 @@ function Recipes() {
                             </Card>
 
                             <Card withBorder radius="md" p="lg">
-                                <Group justify="space-between" mb="md">
+                                <Group justify="space-between" mb="md" wrap="wrap" gap="sm">
                                     <Text fw={700} size="sm">2. Ingredientes (Custo)</Text>
                                     <Select
                                         placeholder="+ Buscar e adicionar ingrediente..."
                                         size="xs"
-                                        w={260}
+                                        w={{ base: '100%', sm: 260 }}
                                         searchable
                                         nothingFoundMessage="Nenhum ingrediente encontrado"
                                         data={products
@@ -574,67 +572,69 @@ function Recipes() {
                                         Adicione ingredientes para calcular o custo base desta receita.
                                     </Text>
                                 ) : (
-                                    <Table verticalSpacing="xs">
-                                        <Table.Thead>
-                                            <Table.Tr>
-                                                <Table.Th>Item</Table.Th>
-                                                <Table.Th>Quantidade</Table.Th>
-                                                <Table.Th>Custo</Table.Th>
-                                                <Table.Th />
-                                            </Table.Tr>
-                                        </Table.Thead>
-                                        <Table.Tbody>
-                                            {selectedIngredients.map((ing) => {
-                                                const prod = products.find((p) => p.id === ing.productId);
-                                                const unit = prod?.unit || 'g';
-                                                const cost = prod && prod.packageQuantity > 0
-                                                    ? (prod.price / prod.packageQuantity) * ing.quantity
-                                                    : 0;
-                                                return (
-                                                    <Table.Tr key={ing.productId}>
-                                                        <Table.Td>{prod?.name || `Ingrediente #${ing.productId}`}</Table.Td>
-                                                        <Table.Td>
-                                                            <Group gap={6} wrap="nowrap">
-                                                                <NumberInput
-                                                                    size="xs"
-                                                                    w={90}
-                                                                    min={0.01}
-                                                                    value={ing.quantity}
-                                                                    onChange={(val) => {
+                                    <Table.ScrollContainer minWidth={380}>
+                                        <Table verticalSpacing="xs">
+                                            <Table.Thead>
+                                                <Table.Tr>
+                                                    <Table.Th>Item</Table.Th>
+                                                    <Table.Th>Quantidade</Table.Th>
+                                                    <Table.Th>Custo</Table.Th>
+                                                    <Table.Th />
+                                                </Table.Tr>
+                                            </Table.Thead>
+                                            <Table.Tbody>
+                                                {selectedIngredients.map((ing) => {
+                                                    const prod = products.find((p) => p.id === ing.productId);
+                                                    const unit = prod?.unit || 'g';
+                                                    const cost = prod && prod.packageQuantity > 0
+                                                        ? (prod.price / prod.packageQuantity) * ing.quantity
+                                                        : 0;
+                                                    return (
+                                                        <Table.Tr key={ing.productId}>
+                                                            <Table.Td>{prod?.name || `Ingrediente #${ing.productId}`}</Table.Td>
+                                                            <Table.Td>
+                                                                <Group gap={6} wrap="nowrap">
+                                                                    <NumberInput
+                                                                        size="xs"
+                                                                        w={90}
+                                                                        min={0.01}
+                                                                        value={ing.quantity}
+                                                                        onChange={(val) => {
+                                                                            setSelectedIngredients((prev) =>
+                                                                                prev.map((i) =>
+                                                                                    i.productId === ing.productId
+                                                                                        ? { ...i, quantity: Number(val) || 0 }
+                                                                                        : i
+                                                                                )
+                                                                            );
+                                                                            setIsDirty(true);
+                                                                        }}
+                                                                    />
+                                                                    <Text size="xs" c="dimmed">{unit}</Text>
+                                                                </Group>
+                                                            </Table.Td>
+                                                            <Table.Td>{formatCurrency(cost)}</Table.Td>
+                                                            <Table.Td>
+                                                                <ActionIcon
+                                                                    variant="subtle"
+                                                                    color="red"
+                                                                    aria-label="Remover ingrediente"
+                                                                    onClick={() => {
                                                                         setSelectedIngredients((prev) =>
-                                                                            prev.map((i) =>
-                                                                                i.productId === ing.productId
-                                                                                    ? { ...i, quantity: Number(val) || 0 }
-                                                                                    : i
-                                                                            )
+                                                                            prev.filter((i) => i.productId !== ing.productId)
                                                                         );
                                                                         setIsDirty(true);
                                                                     }}
-                                                                />
-                                                                <Text size="xs" c="dimmed">{unit}</Text>
-                                                            </Group>
-                                                        </Table.Td>
-                                                        <Table.Td>{formatCurrency(cost)}</Table.Td>
-                                                        <Table.Td>
-                                                            <ActionIcon
-                                                                variant="subtle"
-                                                                color="red"
-                                                                aria-label="Remover ingrediente"
-                                                                onClick={() => {
-                                                                    setSelectedIngredients((prev) =>
-                                                                        prev.filter((i) => i.productId !== ing.productId)
-                                                                    );
-                                                                    setIsDirty(true);
-                                                                }}
-                                                            >
-                                                                <Trash2 size={14} />
-                                                            </ActionIcon>
-                                                        </Table.Td>
-                                                    </Table.Tr>
-                                                );
-                                            })}
-                                        </Table.Tbody>
-                                    </Table>
+                                                                >
+                                                                    <Trash2 size={14} />
+                                                                </ActionIcon>
+                                                            </Table.Td>
+                                                        </Table.Tr>
+                                                    );
+                                                })}
+                                            </Table.Tbody>
+                                        </Table>
+                                    </Table.ScrollContainer>
                                 )}
                                 <Group justify="flex-end" mt="md">
                                     <Text size="xs" fw={700} c="dimmed">CUSTO BASE TOTAL:</Text>
@@ -811,17 +811,18 @@ function Recipes() {
 
             {/* Barra de filtros + preferência de recálculo de custo */}
             <Card withBorder radius="md" p="md">
-                <Group justify="space-between" align="flex-end" wrap="wrap" gap="md">
-                    <Group flex={1} miw={240} gap="sm">
+                <Stack gap="sm">
+                    <Group gap="sm" wrap="wrap">
                         <TextInput
                             placeholder="Buscar receita por nome..."
                             leftSection={<Search size={16} />}
                             value={search}
                             onChange={(e) => setSearch(e.currentTarget.value)}
-                            style={{ flex: 1, minWidth: 200 }}
+                            w={{ base: '100%', sm: 'auto' }}
+                            style={{ flex: 1, minWidth: 180 }}
                         />
                         <Select
-                            w={190}
+                            w={{ base: '100%', sm: 190 }}
                             value={sortBy}
                             onChange={(val) => setSortBy(val || 'name')}
                             data={[
@@ -833,22 +834,23 @@ function Recipes() {
                         />
                     </Group>
 
-                    <Box>
-                        <Text size="xs" fw={600} c="dimmed" mb={4}>
+                    <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+                        <Text size="xs" fw={600} c="dimmed">
                             Quando o preço de um ingrediente mudar:
                         </Text>
                         <SegmentedControl
                             size="xs"
+                            w={{ base: '100%', sm: 'auto' }}
                             disabled={updatingAutoRecalc}
                             value={settings.autoRecalculateRecipeCost ? 'auto' : 'manual'}
                             onChange={handleToggleAutoRecalc}
                             data={[
-                                { label: 'Manter congelado e avisar', value: 'manual' },
-                                { label: 'Recalcular automaticamente', value: 'auto' },
+                                { label: 'Congelado c/ aviso', value: 'manual' },
+                                { label: 'Recalcular auto', value: 'auto' },
                             ]}
                         />
-                    </Box>
-                </Group>
+                    </Group>
+                </Stack>
             </Card>
 
             {recipes.length === 0 ? (
@@ -1013,24 +1015,26 @@ function Recipes() {
                             {!selectedRecipe.ingredients || selectedRecipe.ingredients.length === 0 ? (
                                 <Text size="xs" c="dimmed">Nenhum ingrediente vinculado.</Text>
                             ) : (
-                                <Table verticalSpacing="xs">
-                                    <Table.Thead>
-                                        <Table.Tr>
-                                            <Table.Th>Ingrediente</Table.Th>
-                                            <Table.Th>Qtd</Table.Th>
-                                            <Table.Th>Custo</Table.Th>
-                                        </Table.Tr>
-                                    </Table.Thead>
-                                    <Table.Tbody>
-                                        {selectedRecipe.ingredients.map((ing) => (
-                                            <Table.Tr key={ing.productId}>
-                                                <Table.Td>{ing.productName || `Produto #${ing.productId}`}</Table.Td>
-                                                <Table.Td>{ing.quantity} {ing.unit || 'g'}</Table.Td>
-                                                <Table.Td>{formatCurrency(ing.cost || 0)}</Table.Td>
+                                <Table.ScrollContainer minWidth={320}>
+                                    <Table verticalSpacing="xs">
+                                        <Table.Thead>
+                                            <Table.Tr>
+                                                <Table.Th>Ingrediente</Table.Th>
+                                                <Table.Th>Qtd</Table.Th>
+                                                <Table.Th>Custo</Table.Th>
                                             </Table.Tr>
-                                        ))}
-                                    </Table.Tbody>
-                                </Table>
+                                        </Table.Thead>
+                                        <Table.Tbody>
+                                            {selectedRecipe.ingredients.map((ing) => (
+                                                <Table.Tr key={ing.productId}>
+                                                    <Table.Td>{ing.productName || `Produto #${ing.productId}`}</Table.Td>
+                                                    <Table.Td>{ing.quantity} {ing.unit || 'g'}</Table.Td>
+                                                    <Table.Td>{formatCurrency(ing.cost || 0)}</Table.Td>
+                                                </Table.Tr>
+                                            ))}
+                                        </Table.Tbody>
+                                    </Table>
+                                </Table.ScrollContainer>
                             )}
                         </Box>
 
