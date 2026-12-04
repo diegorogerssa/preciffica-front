@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import {
     Button, Card, Table, Badge, Group, Stack, Text, Title, Box,
     Select, NumberInput, Grid, ActionIcon, Divider, Modal, TextInput,
-    Loader, Alert, Tooltip
+    Loader, Alert, Tooltip, SimpleGrid
 } from '@mantine/core';
 import {
     Plus, ShoppingBag, User, Trash2, CheckCircle, X, Eye, Pencil,
@@ -299,7 +299,7 @@ function Orders() {
     if (isFormOpen) {
         return (
             <Stack gap="lg">
-                <Group justify="space-between" align="center">
+                <Group justify="space-between" align="center" wrap="wrap" gap="sm">
                     <Title order={2}>
                         {editingOrderId ? `Editar Pedido #${editingOrderId}` : 'Novo Pedido (PDV)'}
                     </Title>
@@ -323,9 +323,10 @@ function Orders() {
                                     <ShoppingBag size={18} color="#059669" />
                                     <Text fw={700} size="sm">Adicionar Receitas</Text>
                                 </Group>
-                                <Group align="flex-end">
+                                <Group align="flex-end" wrap="wrap" gap="xs">
                                     <Select
-                                        style={{ flex: 1 }}
+                                        w={{ base: '100%', sm: 'auto' }}
+                                        style={{ flex: 1, minWidth: 200 }}
                                         placeholder="Selecione uma receita..."
                                         data={recipes.map((r) => ({
                                             value: String(r.id),
@@ -337,7 +338,7 @@ function Orders() {
                                         nothingFoundMessage="Nenhuma receita encontrada"
                                     />
                                     <NumberInput
-                                        w={90}
+                                        w={{ base: 'calc(100% - 56px)', sm: 90 }}
                                         min={1}
                                         value={qty}
                                         onChange={(val) => setQty(Number(val) || 1)}
@@ -355,7 +356,8 @@ function Orders() {
                                         <Text size="sm">O carrinho está vazio</Text>
                                     </Stack>
                                 ) : (
-                                    <Table verticalSpacing="sm">
+                                    <Table.ScrollContainer minWidth={420}>
+                                        <Table verticalSpacing="sm">
                                         <Table.Thead>
                                             <Table.Tr>
                                                 <Table.Th>Item</Table.Th>
@@ -398,7 +400,8 @@ function Orders() {
                                                 );
                                             })}
                                         </Table.Tbody>
-                                    </Table>
+                                        </Table>
+                                    </Table.ScrollContainer>
                                 )}
                                 <Divider my="sm" />
                                 <Group justify="space-between">
@@ -440,7 +443,7 @@ function Orders() {
                             <Card withBorder radius="md" p="md">
                                 <Text fw={700} size="sm" mb="sm">Detalhes e Taxas</Text>
                                 <Stack gap="sm">
-                                    <Group grow>
+                                    <SimpleGrid cols={{ base: 1, sm: 2 }}>
                                         <TextInput
                                             label="Data"
                                             type="date"
@@ -453,7 +456,7 @@ function Orders() {
                                             value={orderStatus}
                                             onChange={(val) => setOrderStatus(val || 'Pending')}
                                         />
-                                    </Group>
+                                    </SimpleGrid>
                                     <Select
                                         label="Plataforma de Venda"
                                         data={[
@@ -535,7 +538,7 @@ function Orders() {
 
     return (
         <Stack gap="lg">
-            <Group justify="space-between" align="center">
+            <Group justify="space-between" align="center" wrap="wrap" gap="sm">
                 <Box>
                     <Title order={2}>Gestão de Pedidos</Title>
                     <Text size="sm" c="dimmed">Registre vendas, acompanhe status e vincule clientes.</Text>
@@ -552,12 +555,13 @@ function Orders() {
                         leftSection={<Search size={16} />}
                         value={search}
                         onChange={(e) => setSearch(e.currentTarget.value)}
-                        style={{ flex: 1, minWidth: 200 }}
+                        w={{ base: '100%', sm: 'auto' }}
+                        style={{ flex: 1, minWidth: 180 }}
                     />
                     <Select
                         placeholder="Todos os status"
                         clearable
-                        w={170}
+                        w={{ base: '100%', sm: 170 }}
                         data={ORDER_STATUS_OPTIONS}
                         value={statusFilter}
                         onChange={setStatusFilter}
@@ -565,14 +569,14 @@ function Orders() {
                     <TextInput
                         type="date"
                         aria-label="Data inicial"
-                        w={150}
+                        w={{ base: 'calc(50% - 6px)', sm: 150 }}
                         value={startDate}
                         onChange={(e) => setStartDate(e.currentTarget.value)}
                     />
                     <TextInput
                         type="date"
                         aria-label="Data final"
-                        w={150}
+                        w={{ base: 'calc(50% - 6px)', sm: 150 }}
                         value={endDate}
                         onChange={(e) => setEndDate(e.currentTarget.value)}
                     />
@@ -603,7 +607,8 @@ function Orders() {
                 ) : filteredOrders.length === 0 ? (
                     <Text ta="center" py="xl" c="dimmed">Nenhum pedido encontrado com os filtros aplicados.</Text>
                 ) : (
-                    <Table highlightOnHover verticalSpacing="sm">
+                    <Table.ScrollContainer minWidth={720}>
+                        <Table highlightOnHover verticalSpacing="sm">
                         <Table.Thead>
                             <Table.Tr>
                                 <Table.Th>Data / ID</Table.Th>
@@ -691,7 +696,8 @@ function Orders() {
                                 </Table.Tr>
                             ))}
                         </Table.Tbody>
-                    </Table>
+                        </Table>
+                    </Table.ScrollContainer>
                 )}
             </Card>
 
@@ -727,24 +733,26 @@ function Orders() {
                         <Divider />
                         <Box>
                             <Text fw={700} size="sm" mb="xs">Itens do Pedido</Text>
-                            <Table verticalSpacing="xs">
-                                <Table.Thead>
-                                    <Table.Tr>
-                                        <Table.Th>Receita</Table.Th>
-                                        <Table.Th>Qtd</Table.Th>
-                                        <Table.Th>Subtotal</Table.Th>
-                                    </Table.Tr>
-                                </Table.Thead>
-                                <Table.Tbody>
-                                    {(selectedOrder.items || []).map((item, idx) => (
-                                        <Table.Tr key={`${item.recipeId}-${idx}`}>
-                                            <Table.Td>{item.recipeName || `Receita #${item.recipeId}`}</Table.Td>
-                                            <Table.Td>{item.quantity}</Table.Td>
-                                            <Table.Td>{formatCurrency(item.subtotal || 0)}</Table.Td>
+                            <Table.ScrollContainer minWidth={300}>
+                                <Table verticalSpacing="xs">
+                                    <Table.Thead>
+                                        <Table.Tr>
+                                            <Table.Th>Receita</Table.Th>
+                                            <Table.Th>Qtd</Table.Th>
+                                            <Table.Th>Subtotal</Table.Th>
                                         </Table.Tr>
-                                    ))}
-                                </Table.Tbody>
-                            </Table>
+                                    </Table.Thead>
+                                    <Table.Tbody>
+                                        {(selectedOrder.items || []).map((item, idx) => (
+                                            <Table.Tr key={`${item.recipeId}-${idx}`}>
+                                                <Table.Td>{item.recipeName || `Receita #${item.recipeId}`}</Table.Td>
+                                                <Table.Td>{item.quantity}</Table.Td>
+                                                <Table.Td>{formatCurrency(item.subtotal || 0)}</Table.Td>
+                                            </Table.Tr>
+                                        ))}
+                                    </Table.Tbody>
+                                </Table>
+                            </Table.ScrollContainer>
                         </Box>
 
                         <Divider />

@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import {
     Button, TextInput, NumberInput, Select, Table, Modal, Drawer,
-    Badge, Group, Stack, Card, Text, Title, ActionIcon, Box, Loader, Alert
+    Badge, Group, Stack, Card, Text, Title, ActionIcon, Box, Loader, Alert, SimpleGrid
 } from '@mantine/core';
 import {
     Plus, Search, Package, Store, Eye, Pencil, Trash2, TrendingUp,
@@ -257,7 +257,7 @@ function Products() {
 
     return (
         <Stack gap="lg">
-            <Group justify="space-between" align="center">
+            <Group justify="space-between" align="center" wrap="wrap" gap="sm">
                 <Box>
                     <Title order={2}>Ingredientes</Title>
                     <Text size="sm" c="dimmed">Gerencie insumos, fornecedores e histórico de preços.</Text>
@@ -274,10 +274,11 @@ function Products() {
                         leftSection={<Search size={16} />}
                         value={search}
                         onChange={(e) => setSearch(e.currentTarget.value)}
-                        style={{ flex: 1, minWidth: 220 }}
+                        w={{ base: '100%', sm: 'auto' }}
+                        style={{ flex: 1, minWidth: 180 }}
                     />
                     <Select
-                        w={190}
+                        w={{ base: '100%', sm: 190 }}
                         value={sortBy}
                         onChange={(val) => setSortBy(val || 'name')}
                         data={[
@@ -301,7 +302,8 @@ function Products() {
                         Nenhum ingrediente encontrado para "{search}".
                     </Text>
                 ) : (
-                    <Table highlightOnHover verticalSpacing="sm">
+                    <Table.ScrollContainer minWidth={640}>
+                        <Table highlightOnHover verticalSpacing="sm">
                         <Table.Thead>
                             <Table.Tr>
                                 <Table.Th>Ingrediente</Table.Th>
@@ -393,7 +395,8 @@ function Products() {
                                 );
                             })}
                         </Table.Tbody>
-                    </Table>
+                        </Table>
+                    </Table.ScrollContainer>
                 )}
             </Card>
 
@@ -413,7 +416,7 @@ function Products() {
                             value={form.name}
                             onChange={(e) => setForm({ ...form, name: e.currentTarget.value })}
                         />
-                        <Group grow>
+                        <SimpleGrid cols={{ base: 1, sm: 2 }}>
                             <NumberInput
                                 label="Qtd. Embalagem"
                                 min={1}
@@ -433,7 +436,7 @@ function Products() {
                                 value={form.unit}
                                 onChange={(val) => setForm({ ...form, unit: val || 'g' })}
                             />
-                        </Group>
+                        </SimpleGrid>
                         <TextInput
                             label="Estabelecimento (Fornecedor)"
                             placeholder="Ex: Atacadão"
@@ -521,7 +524,7 @@ function Products() {
                                         value={newPurchase.supplier}
                                         onChange={(e) => setNewPurchase({ ...newPurchase, supplier: e.currentTarget.value })}
                                     />
-                                    <Group grow>
+                                    <SimpleGrid cols={{ base: 1, sm: 2 }}>
                                         <TextInput
                                             label="Data da Compra"
                                             type="date"
@@ -538,7 +541,7 @@ function Products() {
                                             value={newPurchase.price}
                                             onChange={(val) => setNewPurchase({ ...newPurchase, price: Number(val) || 0 })}
                                         />
-                                    </Group>
+                                    </SimpleGrid>
                                     <Button type="submit" fullWidth loading={updatingPrice}>
                                         Registrar Compra / Atualizar Preço
                                     </Button>

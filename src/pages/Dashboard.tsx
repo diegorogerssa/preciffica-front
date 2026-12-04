@@ -121,9 +121,10 @@ function Dashboard() {
                     <Title order={2}>Dashboard</Title>
                     <Text size="sm" c="dimmed">Visão geral de vendas, receitas e lucratividade.</Text>
                 </Box>
-                <Group gap="sm" wrap="wrap">
+                <Group gap="sm" wrap="wrap" w={{ base: '100%', sm: 'auto' }}>
                     <SegmentedControl
                         size="xs"
+                        w={{ base: '100%', sm: 'auto' }}
                         value={period}
                         onChange={setPeriod}
                         data={[
@@ -133,21 +134,23 @@ function Dashboard() {
                             { label: 'Tudo', value: 'all' },
                         ]}
                     />
-                    <Button
-                        variant="light"
-                        size="xs"
-                        leftSection={<ChefHat size={15} />}
-                        onClick={() => navigate('/recipes')}
-                    >
-                        Receitas
-                    </Button>
-                    <Button
-                        size="xs"
-                        leftSection={<Plus size={15} />}
-                        onClick={() => navigate('/orders')}
-                    >
-                        Novo Pedido
-                    </Button>
+                    <Group gap="xs" w={{ base: '100%', sm: 'auto' }} grow>
+                        <Button
+                            variant="light"
+                            size="xs"
+                            leftSection={<ChefHat size={15} />}
+                            onClick={() => navigate('/recipes')}
+                        >
+                            Receitas
+                        </Button>
+                        <Button
+                            size="xs"
+                            leftSection={<Plus size={15} />}
+                            onClick={() => navigate('/orders')}
+                        >
+                            Novo Pedido
+                        </Button>
+                    </Group>
                 </Group>
             </Group>
 
@@ -237,32 +240,34 @@ function Dashboard() {
                                 <Text size="sm" c="dimmed">Sem vendas registradas no período.</Text>
                             </Stack>
                         ) : (
-                            <Table verticalSpacing="sm">
-                                <Table.Thead>
-                                    <Table.Tr>
-                                        <Table.Th>Receita</Table.Th>
-                                        <Table.Th>Qtd</Table.Th>
-                                        <Table.Th style={{ textAlign: 'right' }}>Receita</Table.Th>
-                                    </Table.Tr>
-                                </Table.Thead>
-                                <Table.Tbody>
-                                    {topProducts.map((item, idx) => (
-                                        <Table.Tr key={`${item.name}-${idx}`}>
-                                            <Table.Td>
-                                                <Text fw={600} size="sm">{item.name}</Text>
-                                            </Table.Td>
-                                            <Table.Td>
-                                                <Badge variant="light" color="emerald" size="sm">
-                                                    {item.quantity}x
-                                                </Badge>
-                                            </Table.Td>
-                                            <Table.Td style={{ textAlign: 'right' }}>
-                                                <Text fw={600} size="sm">{formatCurrency(item.revenue)}</Text>
-                                            </Table.Td>
+                            <Table.ScrollContainer minWidth={300}>
+                                <Table verticalSpacing="sm">
+                                    <Table.Thead>
+                                        <Table.Tr>
+                                            <Table.Th>Receita</Table.Th>
+                                            <Table.Th>Qtd</Table.Th>
+                                            <Table.Th style={{ textAlign: 'right' }}>Receita</Table.Th>
                                         </Table.Tr>
-                                    ))}
-                                </Table.Tbody>
-                            </Table>
+                                    </Table.Thead>
+                                    <Table.Tbody>
+                                        {topProducts.map((item, idx) => (
+                                            <Table.Tr key={`${item.name}-${idx}`}>
+                                                <Table.Td>
+                                                    <Text fw={600} size="sm">{item.name}</Text>
+                                                </Table.Td>
+                                                <Table.Td>
+                                                    <Badge variant="light" color="emerald" size="sm">
+                                                        {item.quantity}x
+                                                    </Badge>
+                                                </Table.Td>
+                                                <Table.Td style={{ textAlign: 'right' }}>
+                                                    <Text fw={600} size="sm">{formatCurrency(item.revenue)}</Text>
+                                                </Table.Td>
+                                            </Table.Tr>
+                                        ))}
+                                    </Table.Tbody>
+                                </Table>
+                            </Table.ScrollContainer>
                         )}
                     </Card>
                 </Grid.Col>

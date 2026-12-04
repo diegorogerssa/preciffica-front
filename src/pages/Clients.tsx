@@ -138,7 +138,7 @@ function Clients() {
 
     return (
         <Stack gap="lg">
-            <Group justify="space-between" align="center">
+            <Group justify="space-between" align="center" wrap="wrap" gap="sm">
                 <Box>
                     <Title order={2}>Base de Clientes</Title>
                     <Text size="sm" c="dimmed">Gerencie seus clientes e histórico de pedidos.</Text>
@@ -186,8 +186,8 @@ function Clients() {
                 <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="md">
                     {filteredClients.map((client) => (
                         <Card key={client.id} withBorder radius="md" p="lg">
-                            <Group justify="space-between" align="flex-start" mb="md">
-                                <Group gap="sm">
+                            <Group justify="space-between" align="flex-start" mb="md" wrap="nowrap" gap="xs">
+                                <Group gap="sm" wrap="nowrap" style={{ minWidth: 0 }}>
                                     <Box
                                         style={{
                                             width: 40,
@@ -198,16 +198,17 @@ function Clients() {
                                             display: 'flex',
                                             alignItems: 'center',
                                             justifyContent: 'center',
+                                            flexShrink: 0,
                                         }}
                                     >
                                         <User size={18} />
                                     </Box>
-                                    <Box>
-                                        <Text fw={700} size="sm">{client.name}</Text>
+                                    <Box style={{ minWidth: 0 }}>
+                                        <Text fw={700} size="sm" truncate>{client.name}</Text>
                                         <Text size="xs" c="emerald.7" fw={600}>Cliente Ativo</Text>
                                     </Box>
                                 </Group>
-                                <Group gap={4}>
+                                <Group gap={4} wrap="nowrap" style={{ flexShrink: 0 }}>
                                     <ActionIcon
                                         variant="subtle"
                                         color="blue"

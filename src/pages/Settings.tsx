@@ -108,7 +108,7 @@ function Settings() {
 
     return (
         <Stack gap="lg" maw={820}>
-            <Group justify="space-between" align="center">
+            <Group justify="space-between" align="center" wrap="wrap" gap="sm">
                 <Box>
                     <Title order={2}>Configurações Financeiras</Title>
                     <Text size="sm" c="dimmed">Defina as margens de lucro globais para precificação das receitas.</Text>
