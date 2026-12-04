@@ -1,8 +1,10 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MantineProvider, createTheme } from '@mantine/core'
+import { Notifications } from '@mantine/notifications'
 import { datadogRum } from '@datadog/browser-rum'
 import '@mantine/core/styles.css'
+import '@mantine/notifications/styles.css'
 import './index.css'
 import App from './App.tsx'
 
@@ -44,6 +46,7 @@ if (import.meta.env.VITE_DD_APPLICATION_ID && import.meta.env.VITE_DD_CLIENT_TOK
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <MantineProvider theme={theme}>
+      <Notifications position="top-right" />
       <App />
     </MantineProvider>
   </StrictMode>,

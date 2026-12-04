@@ -25,13 +25,22 @@ export interface Product {
     supplier?: string;
 }
 
+export interface RecipeIngredient {
+    productId: number;
+    productName?: string;
+    quantity: number;
+    unit?: string;
+    cost?: number;
+}
+
 export interface Recipe {
     id: number;
     name: string;
     cost: number;
     suggestedPrice?: number;
     finalPrice?: number;
-    ingredients?: { productId: number; quantity: number }[];
+    imageUrl?: string;
+    ingredients?: RecipeIngredient[];
 }
 
 export interface Order {

@@ -1,10 +1,13 @@
 import { useState, useEffect } from 'react';
 import {
     Button, Card, SimpleGrid, Group, Stack, Text, Title, Box, Badge,
-    Modal, TextInput, NumberInput, Textarea, Grid, Divider, Select, Table, ActionIcon
+    Modal, TextInput, NumberInput, Textarea, Grid, Divider, Select, Table,
+    ActionIcon, FileInput, Image
 } from '@mantine/core';
-import { Plus, ChevronLeft, Save, Trash2, Sparkles } from 'lucide-react';
+import { notifications } from '@mantine/notifications';
+import { Plus, ChevronLeft, Save, Trash2, Sparkles, Upload } from 'lucide-react';
 import { api, type Product, type Recipe } from '../services/api';
+import { ConfirmModal } from '../components/ConfirmModal';
 
 interface SelectedIngredient {
     productId: number;
@@ -20,8 +23,10 @@ function Recipes() {
     const [isCreating, setIsCreating] = useState(false);
     const [saving, setSaving] = useState(false);
 
-    // Detail modal
+    // Detail modal & delete confirm
     const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
+    const [deleteRecipeId, setDeleteRecipeId] = useState<number | null>(null);
+    const [deleting, setDeleting] = useState(false);
 
     // Create form
     const [name, setName] = useState('');
@@ -32,6 +37,7 @@ function Recipes() {
     const [platformFeePct, setPlatformFeePct] = useState(12);
     const [finalPriceInput, setFinalPriceInput] = useState(0);
     const [description, setDescription] = useState('');
+    const [imageUrl, setImageUrl] = useState<string>('');
     const [selectedIngredients, setSelectedIngredients] = useState<SelectedIngredient[]>([]);
     const [addingProductId, setAddingProductId] = useState<string | null>(null);
 
@@ -70,6 +76,20 @@ function Recipes() {
     const salaryProfit = Math.max(0, activeFinalPrice - costWithTaxes - companyProfit);
     const pricePerKg = finalWeight > 0 ? (activeFinalPrice / finalWeight) * 1000 : 0;
 
+    const handleImageUpload = (file: File | null) => {
+        if (!file) {
+            setImageUrl('');
+            return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+            if (typeof reader.result === 'string') {
+                setImageUrl(reader.result);
+            }
+        };
+        reader.readAsDataURL(file);
+    };
+
     const handleAddIngredient = (productIdStr: string | null) => {
         if (!productIdStr) return;
         const pid = Number(productIdStr);
@@ -80,7 +100,11 @@ function Recipes() {
 
     const handleSaveRecipe = async () => {
         if (!name.trim()) {
-            alert('Informe o nome da receita.');
+            notifications.show({
+                title: 'Atenção',
+                message: 'Informe o nome da receita.',
+                color: 'yellow',
+            });
             return;
         }
         setSaving(true);
@@ -88,31 +112,41 @@ function Recipes() {
             await api.createRecipe({
                 name,
                 cost: Number(baseCost.toFixed(2)),
+                finalPrice: Number(activeFinalPrice.toFixed(2)),
+                imageUrl: imageUrl || undefined,
+                ingredients: selectedIngredients,
             });
             setName('');
             setFinalWeight(0);
             setFinalPriceInput(0);
             setDescription('');
+            setImageUrl('');
             setSelectedIngredients([]);
             setIsCreating(false);
+            notifications.show({ title: 'Sucesso', message: 'Receita salva com sucesso!', color: 'emerald' });
             await loadData();
         } catch (error) {
             console.error('Error saving recipe:', error);
-            alert('Erro ao salvar receita.');
+            notifications.show({ title: 'Erro', message: 'Erro ao salvar receita.', color: 'red' });
         } finally {
             setSaving(false);
         }
     };
 
-    const handleDeleteRecipe = async (id: number) => {
-        if (!confirm('Deseja realmente excluir esta receita?')) return;
+    const handleDeleteRecipe = async () => {
+        if (!deleteRecipeId) return;
+        setDeleting(true);
         try {
-            await api.deleteRecipe(id);
+            await api.deleteRecipe(deleteRecipeId);
+            setDeleteRecipeId(null);
             setSelectedRecipe(null);
+            notifications.show({ title: 'Sucesso', message: 'Receita excluída com sucesso.', color: 'emerald' });
             await loadData();
         } catch (error) {
             console.error('Error deleting recipe:', error);
-            alert('Erro ao excluir receita.');
+            notifications.show({ title: 'Erro', message: 'Erro ao excluir receita.', color: 'red' });
+        } finally {
+            setDeleting(false);
         }
     };
 
@@ -158,13 +192,34 @@ function Recipes() {
                                         value={name}
                                         onChange={(e) => setName(e.currentTarget.value)}
                                     />
-                                    <NumberInput
-                                        label="Peso Final (g)"
-                                        min={0}
-                                        maw={220}
-                                        value={finalWeight}
-                                        onChange={(val) => setFinalWeight(Number(val) || 0)}
-                                    />
+                                    <Group align="flex-end">
+                                        <NumberInput
+                                            label="Peso Final (g)"
+                                            min={0}
+                                            w={200}
+                                            value={finalWeight}
+                                            onChange={(val) => setFinalWeight(Number(val) || 0)}
+                                        />
+                                        <FileInput
+                                            label="Imagem da Receita"
+                                            placeholder="Selecionar imagem..."
+                                            accept="image/png,image/jpeg,image/webp"
+                                            leftSection={<Upload size={15} />}
+                                            clearable
+                                            style={{ flex: 1 }}
+                                            onChange={handleImageUpload}
+                                        />
+                                    </Group>
+                                    {imageUrl && (
+                                        <Image
+                                            src={imageUrl}
+                                            alt="Preview da receita"
+                                            h={140}
+                                            w={220}
+                                            radius="md"
+                                            fit="cover"
+                                        />
+                                    )}
                                     <Divider my="xs" />
                                     <Text fw={600} size="xs" c="dimmed">% Taxas & Impostos da Receita</Text>
                                     <SimpleGrid cols={2}>
@@ -395,9 +450,14 @@ function Recipes() {
                                 withBorder
                                 radius="md"
                                 p="lg"
-                                style={{ cursor: 'pointer' }}
+                                style={{ cursor: 'pointer', overflow: 'hidden' }}
                                 onClick={() => setSelectedRecipe(recipe)}
                             >
+                                {recipe.imageUrl && (
+                                    <Card.Section mb="md">
+                                        <Image src={recipe.imageUrl} h={150} alt={recipe.name} fit="cover" />
+                                    </Card.Section>
+                                )}
                                 <Group justify="space-between" align="flex-start" mb="xs">
                                     <Box>
                                         <Text fw={700} size="md">{recipe.name}</Text>
@@ -429,29 +489,69 @@ function Recipes() {
                 onClose={() => setSelectedRecipe(null)}
                 title={selectedRecipe?.name || 'Detalhes da Receita'}
                 centered
+                size="md"
             >
                 {selectedRecipe && (
-                    <Stack gap="sm">
-                        <Group justify="space-between">
-                            <Text size="sm" c="dimmed">Custo Base dos Insumos</Text>
-                            <Text fw={600}>R$ {(selectedRecipe.cost || 0).toFixed(2)}</Text>
-                        </Group>
-                        <Group justify="space-between">
-                            <Text size="sm" c="dimmed">Preço Sugerido</Text>
-                            <Text fw={600}>R$ {(selectedRecipe.suggestedPrice || selectedRecipe.cost || 0).toFixed(2)}</Text>
-                        </Group>
-                        <Group justify="space-between">
-                            <Text size="sm" c="dimmed">Preço Final</Text>
-                            <Text fw={700} c="emerald.7">
-                                R$ {(selectedRecipe.finalPrice || selectedRecipe.suggestedPrice || selectedRecipe.cost || 0).toFixed(2)}
-                            </Text>
-                        </Group>
-                        <Group justify="flex-end" mt="md">
+                    <Stack gap="md">
+                        {selectedRecipe.imageUrl && (
+                            <Image
+                                src={selectedRecipe.imageUrl}
+                                alt={selectedRecipe.name}
+                                h={180}
+                                radius="md"
+                                fit="cover"
+                            />
+                        )}
+                        <Stack gap="xs">
+                            <Group justify="space-between">
+                                <Text size="sm" c="dimmed">Custo Base dos Insumos</Text>
+                                <Text fw={600}>R$ {(selectedRecipe.cost || 0).toFixed(2)}</Text>
+                            </Group>
+                            <Group justify="space-between">
+                                <Text size="sm" c="dimmed">Preço Sugerido</Text>
+                                <Text fw={600}>R$ {(selectedRecipe.suggestedPrice || selectedRecipe.cost || 0).toFixed(2)}</Text>
+                            </Group>
+                            <Group justify="space-between">
+                                <Text size="sm" c="dimmed">Preço Final</Text>
+                                <Text fw={700} c="emerald.7">
+                                    R$ {(selectedRecipe.finalPrice || selectedRecipe.suggestedPrice || selectedRecipe.cost || 0).toFixed(2)}
+                                </Text>
+                            </Group>
+                        </Stack>
+
+                        <Divider />
+                        <Box>
+                            <Text fw={700} size="sm" mb="xs">Ingredientes</Text>
+                            {!selectedRecipe.ingredients || selectedRecipe.ingredients.length === 0 ? (
+                                <Text size="xs" c="dimmed">Nenhum ingrediente vinculado.</Text>
+                            ) : (
+                                <Table verticalSpacing="xs">
+                                    <Table.Thead>
+                                        <Table.Tr>
+                                            <Table.Th>Ingrediente</Table.Th>
+                                            <Table.Th>Qtd</Table.Th>
+                                            <Table.Th>Custo</Table.Th>
+                                        </Table.Tr>
+                                    </Table.Thead>
+                                    <Table.Tbody>
+                                        {selectedRecipe.ingredients.map((ing) => (
+                                            <Table.Tr key={ing.productId}>
+                                                <Table.Td>{ing.productName || `Produto #${ing.productId}`}</Table.Td>
+                                                <Table.Td>{ing.quantity} {ing.unit || 'g'}</Table.Td>
+                                                <Table.Td>R$ {(ing.cost || 0).toFixed(2)}</Table.Td>
+                                            </Table.Tr>
+                                        ))}
+                                    </Table.Tbody>
+                                </Table>
+                            )}
+                        </Box>
+
+                        <Group justify="flex-end" mt="sm">
                             <Button
                                 variant="light"
                                 color="red"
                                 leftSection={<Trash2 size={15} />}
-                                onClick={() => handleDeleteRecipe(selectedRecipe.id)}
+                                onClick={() => setDeleteRecipeId(selectedRecipe.id)}
                             >
                                 Excluir Receita
                             </Button>
@@ -462,6 +562,15 @@ function Recipes() {
                     </Stack>
                 )}
             </Modal>
+
+            <ConfirmModal
+                opened={!!deleteRecipeId}
+                onClose={() => setDeleteRecipeId(null)}
+                onConfirm={handleDeleteRecipe}
+                title="Excluir Receita"
+                message="Tem certeza que deseja excluir esta receita? Esta ação não pode ser desfeita."
+                loading={deleting}
+            />
         </Stack>
     );
 }
