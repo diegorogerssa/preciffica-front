@@ -22,8 +22,9 @@ function Recipes() {
     const [recipes, setRecipes] = useState<Recipe[]>([]);
     const [products, setProducts] = useState<Product[]>([]);
     const [settings, setSettings] = useState<GlobalSettings>({
-        companyProfitPercentage: 15,
-        salaryProfitPercentage: 15,
+        defaultProfitPercentage: 100,
+        companyProfitPercentage: 10,
+        salaryProfitPercentage: 90,
         autoRecalculateRecipeCost: false,
     });
     const [loading, setLoading] = useState(true);
@@ -55,9 +56,10 @@ function Recipes() {
 
     // Recipe form state (number | string so user can freely clear any field)
     const [name, setName] = useState('');
-    const [finalWeight, setFinalWeight] = useState<number | string>('');
     const [fixedCostsPct, setFixedCostsPct] = useState<number | string>(10);
     const [variableCostsPct, setVariableCostsPct] = useState<number | string>(5);
+    const [profitPct, setProfitPct] = useState<number | string>(100);
+    const [yieldQty, setYieldQty] = useState<number | string>(1);
     const [cardFeePct, setCardFeePct] = useState<number | string>(2);
     const [platformFeePct, setPlatformFeePct] = useState<number | string>(12);
     const [finalPriceInput, setFinalPriceInput] = useState<number | string>('');
@@ -86,6 +88,7 @@ function Recipes() {
             if (settingsRes.isSuccess && settingsRes.data) {
                 setSettings({
                     id: settingsRes.data.id,
+                    defaultProfitPercentage: settingsRes.data.defaultProfitPercentage ?? 100,
                     companyProfitPercentage: settingsRes.data.companyProfitPercentage,
                     salaryProfitPercentage: settingsRes.data.salaryProfitPercentage,
                     autoRecalculateRecipeCost: settingsRes.data.autoRecalculateRecipeCost ?? false,
@@ -102,9 +105,10 @@ function Recipes() {
     const resetForm = () => {
         setEditingRecipeId(null);
         setName('');
-        setFinalWeight('');
         setFixedCostsPct(10);
         setVariableCostsPct(5);
+        setProfitPct(settings.defaultProfitPercentage ?? 100);
+        setYieldQty(1);
         setCardFeePct(2);
         setPlatformFeePct(12);
         setFinalPriceInput('');
@@ -125,9 +129,10 @@ function Recipes() {
     const openEditForm = (recipe: Recipe) => {
         setEditingRecipeId(recipe.id);
         setName(recipe.name || '');
-        setFinalWeight(recipe.finalWeight && recipe.finalWeight > 0 ? recipe.finalWeight : '');
         setFixedCostsPct(recipe.fixedCostsPercentage ?? 10);
         setVariableCostsPct(recipe.variableCostsPercentage ?? 5);
+        setProfitPct(recipe.profitPercentage ?? settings.defaultProfitPercentage ?? 100);
+        setYieldQty(recipe.yield && recipe.yield > 0 ? recipe.yield : 1);
         setCardFeePct(recipe.cardFeePercentage ?? 2);
         setPlatformFeePct(recipe.platformFeePercentage ?? 12);
         setFinalPriceInput(recipe.finalPrice && recipe.finalPrice > 0 ? recipe.finalPrice : '');
@@ -150,9 +155,10 @@ function Recipes() {
     const openDuplicateForm = (recipe: Recipe) => {
         setEditingRecipeId(null);
         setName(`${recipe.name} (Cópia)`);
-        setFinalWeight(recipe.finalWeight && recipe.finalWeight > 0 ? recipe.finalWeight : '');
         setFixedCostsPct(recipe.fixedCostsPercentage ?? 10);
         setVariableCostsPct(recipe.variableCostsPercentage ?? 5);
+        setProfitPct(recipe.profitPercentage ?? settings.defaultProfitPercentage ?? 100);
+        setYieldQty(recipe.yield && recipe.yield > 0 ? recipe.yield : 1);
         setCardFeePct(recipe.cardFeePercentage ?? 2);
         setPlatformFeePct(recipe.platformFeePercentage ?? 12);
         setFinalPriceInput(recipe.finalPrice && recipe.finalPrice > 0 ? recipe.finalPrice : '');
@@ -186,6 +192,7 @@ function Recipes() {
         setUpdatingAutoRecalc(true);
         try {
             await api.updateSettings({
+                defaultProfitPercentage: settings.defaultProfitPercentage ?? 100,
                 companyProfitPercentage: settings.companyProfitPercentage,
                 salaryProfitPercentage: settings.salaryProfitPercentage,
                 autoRecalculateRecipeCost: autoRecalc,
@@ -212,44 +219,73 @@ function Recipes() {
     };
 
     // Numeric values for calculation
-    const finalWeightNum = toNumeric(finalWeight);
     const fixedCostsNum = toNumeric(fixedCostsPct);
     const variableCostsNum = toNumeric(variableCostsPct);
+    const profitPctNum = Math.max(0, toNumeric(profitPct));
+    const yieldNum = Math.max(1, toNumeric(yieldQty) || 1);
     const cardFeeNum = toNumeric(cardFeePct);
     const platformFeeNum = toNumeric(platformFeePct);
     const finalPriceNum = toNumeric(finalPriceInput);
 
-    // Pricing calculations (Margin over Selling Price + GlobalSettings)
+    // Pricing calculations (Planilha 2025 Markup + Yield + GlobalSettings Profit Split)
     const baseCost = selectedIngredients.reduce((acc, ing) => {
         const prod = products.find((p) => p.id === ing.productId);
         if (!prod || prod.packageQuantity <= 0) return acc;
         return acc + (prod.price / prod.packageQuantity) * toNumeric(ing.quantity);
     }, 0);
 
+    // Automatic approximate recipe weight in grams (g, kg*1000, ml~1g, l*1000; ignores 'un')
+    const approxWeightGrams = selectedIngredients.reduce((acc, ing) => {
+        const prod = products.find((p) => p.id === ing.productId);
+        const qty = toNumeric(ing.quantity);
+        if (!prod || qty <= 0) return acc;
+        const unit = (prod.unit || 'g').trim().toLowerCase();
+        if (unit === 'g' || unit === 'ml') return acc + qty;
+        if (unit === 'kg' || unit === 'l') return acc + qty * 1000;
+        return acc;
+    }, 0);
+
+    const formatApproxWeight = (grams: number) => {
+        if (grams <= 0) return '0 g';
+        if (grams >= 1000) {
+            const kgStr = (grams / 1000).toLocaleString('pt-BR', {
+                minimumFractionDigits: 3,
+                maximumFractionDigits: 3,
+            });
+            const gStr = Math.round(grams).toLocaleString('pt-BR');
+            return `${kgStr} kg (${gStr} g)`;
+        }
+        return `${Math.round(grams).toLocaleString('pt-BR')} g`;
+    };
+
     const internalTaxesPct = fixedCostsNum + variableCostsNum;
     const taxesAmount = baseCost * (internalTaxesPct / 100);
     const costWithTaxes = baseCost + taxesAmount;
+    const unitCostWithTaxes = costWithTaxes / yieldNum;
 
     const companyProfitPct = settings.companyProfitPercentage;
     const salaryProfitPct = settings.salaryProfitPercentage;
-    const totalProfitPct = companyProfitPct + salaryProfitPct;
+    const totalSplitPct = companyProfitPct + salaryProfitPct;
 
-    const directDenominator = 1 - (totalProfitPct + cardFeeNum) / 100;
-    const platformDenominator = 1 - (totalProfitPct + cardFeeNum + platformFeeNum) / 100;
+    const totalBaseSale = costWithTaxes * (1 + profitPctNum / 100);
+    const unitBaseSale = totalBaseSale / yieldNum;
+
+    const directDenominator = 1 - cardFeeNum / 100;
+    const platformDenominator = 1 - platformFeeNum / 100;
 
     const directInvalid = directDenominator <= 0;
     const platformInvalid = platformDenominator <= 0;
 
-    const suggestedDirectPrice = !directInvalid ? costWithTaxes / directDenominator : 0;
-    const suggestedPlatformPrice = !platformInvalid ? costWithTaxes / platformDenominator : 0;
+    const suggestedDirectPrice = !directInvalid ? unitBaseSale / directDenominator : 0;
+    const suggestedPlatformPrice = !platformInvalid ? unitBaseSale / platformDenominator : 0;
 
     const activeFinalPrice = finalPriceNum > 0 ? finalPriceNum : suggestedDirectPrice;
     const cardFeeAmount = activeFinalPrice * (cardFeeNum / 100);
-    const netProfitOnFinal = Math.max(0, activeFinalPrice - costWithTaxes - cardFeeAmount);
-    const companyShareRatio = totalProfitPct > 0 ? companyProfitPct / totalProfitPct : 0.5;
+    const netProfitOnFinal = Math.max(0, activeFinalPrice - unitCostWithTaxes - cardFeeAmount);
+    const companyShareRatio = totalSplitPct > 0 ? companyProfitPct / totalSplitPct : 0.1;
     const companyProfit = netProfitOnFinal * companyShareRatio;
     const salaryProfit = Math.max(0, netProfitOnFinal - companyProfit);
-    const pricePerKg = finalWeightNum > 0 ? (activeFinalPrice / finalWeightNum) * 1000 : 0;
+    const pricePerKg = approxWeightGrams > 0 ? ((activeFinalPrice * yieldNum) / approxWeightGrams) * 1000 : 0;
 
     const handleImageUpload = async (file: File | null) => {
         if (!file) {
@@ -328,10 +364,12 @@ function Recipes() {
         const payload = {
             name: name.trim(),
             cost: Number(baseCost.toFixed(2)),
-            finalWeight: Number(finalWeightNum),
+            finalWeight: Number(approxWeightGrams.toFixed(2)),
             description: description.trim() || undefined,
             fixedCostsPercentage: Number(fixedCostsNum),
             variableCostsPercentage: Number(variableCostsNum),
+            profitPercentage: Number(profitPctNum),
+            yield: Number(yieldNum),
             cardFeePercentage: Number(cardFeeNum),
             platformFeePercentage: Number(platformFeeNum),
             suggestedPrice: Number(suggestedDirectPrice.toFixed(2)),
@@ -493,29 +531,14 @@ function Recipes() {
                                             setIsDirty(true);
                                         }}
                                     />
-                                    <SimpleGrid cols={{ base: 1, sm: 2 }}>
-                                        <NumberInput
-                                            label="Peso Final (g)"
-                                            placeholder="Ex: 1000"
-                                            min={0}
-                                            decimalSeparator=","
-                                            allowedDecimalSeparators={DECIMAL_SEPARATORS}
-                                            inputMode="decimal"
-                                            value={finalWeight}
-                                            onChange={(val) => {
-                                                setFinalWeight(val);
-                                                setIsDirty(true);
-                                            }}
-                                        />
-                                        <FileInput
-                                            label="Imagem da Receita"
-                                            placeholder={imageUrl ? 'Trocar imagem...' : 'Selecionar imagem...'}
-                                            accept="image/png,image/jpeg,image/webp"
-                                            leftSection={<Upload size={15} />}
-                                            clearable
-                                            onChange={handleImageUpload}
-                                        />
-                                    </SimpleGrid>
+                                    <FileInput
+                                        label="Imagem da Receita"
+                                        placeholder={imageUrl ? 'Trocar imagem...' : 'Selecionar imagem...'}
+                                        accept="image/png,image/jpeg,image/webp"
+                                        leftSection={<Upload size={15} />}
+                                        clearable
+                                        onChange={handleImageUpload}
+                                    />
                                     {imageStatus === 'uploading' && (
                                         <Group gap="xs">
                                             <Loader size="xs" />
@@ -557,13 +580,12 @@ function Recipes() {
                                         </Stack>
                                     )}
                                     <Divider my="xs" />
-                                    <Text fw={600} size="xs" c="dimmed">% Taxas & Impostos da Receita</Text>
+                                    <Text fw={600} size="xs" c="dimmed">% Taxas, Lucro & Rendimento da Receita</Text>
                                     <SimpleGrid cols={{ base: 1, sm: 2 }}>
                                         <NumberInput
                                             label="Custos Fixos/Impostos (%)"
                                             placeholder="0"
                                             min={0}
-                                            max={100}
                                             decimalSeparator=","
                                             allowedDecimalSeparators={DECIMAL_SEPARATORS}
                                             inputMode="decimal"
@@ -577,7 +599,6 @@ function Recipes() {
                                             label="Custos Variáveis (%)"
                                             placeholder="0"
                                             min={0}
-                                            max={100}
                                             decimalSeparator=","
                                             allowedDecimalSeparators={DECIMAL_SEPARATORS}
                                             inputMode="decimal"
@@ -588,10 +609,37 @@ function Recipes() {
                                             }}
                                         />
                                         <NumberInput
+                                            label="Lucro Geral (%)"
+                                            description="Markup sobre custo com impostos (ex.: 100% dobra o custo)"
+                                            placeholder="100"
+                                            min={0}
+                                            decimalSeparator=","
+                                            allowedDecimalSeparators={DECIMAL_SEPARATORS}
+                                            inputMode="decimal"
+                                            value={profitPct}
+                                            onChange={(val) => {
+                                                setProfitPct(val);
+                                                setIsDirty(true);
+                                            }}
+                                        />
+                                        <NumberInput
+                                            label="Rendimento (unid./porções)"
+                                            description="Divide o valor sugerido por unidade (ex.: 1 bolo ou 50 doces)"
+                                            placeholder="1"
+                                            min={1}
+                                            allowDecimal={false}
+                                            inputMode="numeric"
+                                            value={yieldQty}
+                                            onChange={(val) => {
+                                                setYieldQty(val);
+                                                setIsDirty(true);
+                                            }}
+                                        />
+                                        <NumberInput
                                             label="Taxa Cartão Prevista (%)"
                                             placeholder="0"
                                             min={0}
-                                            max={100}
+                                            max={99.99}
                                             decimalSeparator=","
                                             allowedDecimalSeparators={DECIMAL_SEPARATORS}
                                             inputMode="decimal"
@@ -605,7 +653,7 @@ function Recipes() {
                                             label="Taxa Plataforma / iFood (%)"
                                             placeholder="0"
                                             min={0}
-                                            max={100}
+                                            max={99.99}
                                             decimalSeparator=","
                                             allowedDecimalSeparators={DECIMAL_SEPARATORS}
                                             inputMode="decimal"
@@ -773,10 +821,41 @@ function Recipes() {
                                         </Stack>
                                     </>
                                 )}
-                                <Group justify="flex-end" mt="md">
-                                    <Text size="xs" fw={700} c="dimmed">CUSTO BASE TOTAL:</Text>
-                                    <Text size="sm" fw={700} c="emerald.7">{formatCurrency(baseCost)}</Text>
-                                </Group>
+                                <Divider my="md" />
+                                <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+                                    <Box
+                                        p="sm"
+                                        style={{
+                                            borderRadius: 8,
+                                            backgroundColor: '#f8fafc',
+                                            border: '1px solid #e2e8f0',
+                                        }}
+                                    >
+                                        <Text size="xs" fw={700} c="dimmed">PESO APROXIMADO DA RECEITA</Text>
+                                        <Text size="sm" fw={700} mt={2}>
+                                            {formatApproxWeight(approxWeightGrams)}
+                                        </Text>
+                                        <Text size="11px" c="dimmed" mt={2}>
+                                            Soma automática (g, kg, ml, l — itens em &quot;un&quot; não entram)
+                                        </Text>
+                                    </Box>
+                                    <Box
+                                        p="sm"
+                                        style={{
+                                            borderRadius: 8,
+                                            backgroundColor: '#ecfdf5',
+                                            border: '1px solid #a7f3d0',
+                                            display: 'flex',
+                                            flexDirection: 'column',
+                                            justifyContent: 'center',
+                                        }}
+                                    >
+                                        <Text size="xs" fw={700} c="dimmed">CUSTO BASE TOTAL</Text>
+                                        <Text size="md" fw={700} c="emerald.7" mt={2}>
+                                            {formatCurrency(baseCost)}
+                                        </Text>
+                                    </Box>
+                                </SimpleGrid>
                             </Card>
 
                             <Card withBorder radius="md" p="lg">
@@ -798,7 +877,7 @@ function Recipes() {
                         <Stack gap="md">
                             <Card withBorder radius="md" p={0} style={{ overflow: 'hidden' }}>
                                 <Box bg="#0f172a" c="white" p="md">
-                                    <Text fw={700} size="sm">Precificação (Margem sobre Venda)</Text>
+                                    <Text fw={700} size="sm">Precificação (Markup)</Text>
                                 </Box>
                                 <Stack gap="sm" p="md">
                                     <Text size="xs" fw={700} c="dimmed">1. COMPOSIÇÃO DE CUSTO</Text>
@@ -814,16 +893,22 @@ function Recipes() {
                                         <Text size="sm" fw={700}>Custo Com Impostos</Text>
                                         <Text size="sm" fw={700}>{formatCurrency(costWithTaxes)}</Text>
                                     </Group>
+                                    {yieldNum > 1 && (
+                                        <Group justify="space-between">
+                                            <Text size="xs" c="dimmed">Custo Unitário (÷ {yieldNum})</Text>
+                                            <Text size="xs" fw={600}>{formatCurrency(unitCostWithTaxes)}</Text>
+                                        </Group>
+                                    )}
 
                                     <Divider my={4} />
                                     <Text size="xs" fw={700} c="dimmed">
-                                        2. PREÇOS SUGERIDOS (LUCRO {totalProfitPct}%)
+                                        2. PREÇOS SUGERIDOS (LUCRO {profitPctNum}%{yieldNum > 1 ? ` · ÷ ${yieldNum}` : ''})
                                     </Text>
 
                                     {(directInvalid || platformInvalid) && (
                                         <Alert color="yellow" p="xs" icon={<AlertTriangle size={14} />}>
                                             <Text size="xs">
-                                                A soma de lucro ({totalProfitPct}%) + taxas atingiu ou superou 100%. Ajuste os percentuais.
+                                                A taxa de cartão ou plataforma atingiu ou superou 100%. Ajuste o percentual.
                                             </Text>
                                         </Alert>
                                     )}
@@ -854,7 +939,7 @@ function Recipes() {
                                         <Group justify="space-between" mb={8}>
                                             <Box>
                                                 <Text size="xs" fw={600}>
-                                                    Plataforma / iFood (+{platformFeeNum}%)
+                                                    Plataforma / iFood ({platformFeeNum}%)
                                                 </Text>
                                                 <Text size="sm" fw={700}>
                                                     {platformInvalid ? '—' : formatCurrency(suggestedPlatformPrice)}
@@ -876,7 +961,7 @@ function Recipes() {
                                         </Group>
 
                                         <NumberInput
-                                            label="PREÇO FINAL (R$)"
+                                            label={yieldNum > 1 ? 'PREÇO FINAL UNITÁRIO (R$)' : 'PREÇO FINAL (R$)'}
                                             placeholder="0,00"
                                             decimalScale={2}
                                             decimalSeparator=","
@@ -912,8 +997,8 @@ function Recipes() {
                                         <Text fw={700} size="lg" c="emerald.4">{formatCurrency(pricePerKg)}</Text>
                                     </Box>
                                     <Box>
-                                        <Text size="xs" c="gray.4">Peso Total</Text>
-                                        <Text fw={700} size="lg">{finalWeightNum} g</Text>
+                                        <Text size="xs" c="gray.4">Peso Aproximado</Text>
+                                        <Text fw={700} size="md">{formatApproxWeight(approxWeightGrams)}</Text>
                                     </Box>
                                 </Group>
                             </Box>
