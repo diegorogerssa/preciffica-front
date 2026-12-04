@@ -14,8 +14,19 @@ interface PrintOrdersModalProps {
     onClose: () => void;
 }
 
+function isIosStandalone(): boolean {
+    if (typeof window === 'undefined') return false;
+    const ua = window.navigator.userAgent.toLowerCase();
+    const isIos = /iphone|ipad|ipod/.test(ua);
+    const isStandalone =
+        window.matchMedia('(display-mode: standalone)').matches ||
+        (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
+    return isIos && isStandalone;
+}
+
 export function PrintOrdersModal({ orders, opened, onClose }: PrintOrdersModalProps) {
     const [exportingPdf, setExportingPdf] = useState(false);
+    const iosStandalone = isIosStandalone();
 
     if (!opened || orders.length === 0) return null;
 
@@ -147,27 +158,40 @@ export function PrintOrdersModal({ orders, opened, onClose }: PrintOrdersModalPr
                         </Badge>
                     </Group>
 
-                    <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
-                        <Button
-                            leftSection={<FileDown size={16} />}
-                            onClick={handleExportPdf}
-                            loading={exportingPdf}
-                            color="emerald"
-                        >
-                            Salvar / Compartilhar PDF A4
-                        </Button>
-                        <Button
-                            variant="default"
-                            leftSection={<Printer size={16} />}
-                            onClick={handleDirectPrint}
-                        >
-                            Imprimir Direto
-                        </Button>
-                    </SimpleGrid>
-
-                    <Text size="xs" c="dimmed">
-                        Dica no iPhone (App instalado): use <strong>Salvar / Compartilhar PDF A4</strong> e toque em <strong>Imprimir</strong> na janela do iOS.
-                    </Text>
+                    {iosStandalone ? (
+                        <Stack gap="xs">
+                            <Button
+                                fullWidth
+                                leftSection={<Printer size={16} />}
+                                onClick={handleExportPdf}
+                                loading={exportingPdf}
+                                color="emerald"
+                            >
+                                Imprimir / Compartilhar PDF A4
+                            </Button>
+                            <Text size="xs" c="dimmed">
+                                Na janela do iOS que abrir, toque em <strong>Imprimir</strong> (AirPrint) ou <strong>Salvar em Arquivos</strong>.
+                            </Text>
+                        </Stack>
+                    ) : (
+                        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
+                            <Button
+                                leftSection={<FileDown size={16} />}
+                                onClick={handleExportPdf}
+                                loading={exportingPdf}
+                                color="emerald"
+                            >
+                                Salvar / Compartilhar PDF A4
+                            </Button>
+                            <Button
+                                variant="default"
+                                leftSection={<Printer size={16} />}
+                                onClick={handleDirectPrint}
+                            >
+                                Imprimir Direto
+                            </Button>
+                        </SimpleGrid>
+                    )}
 
                     <Divider />
 
