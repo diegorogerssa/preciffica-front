@@ -13,31 +13,11 @@ import { api, type Order, type Recipe, type Client } from '../services/api';
 import { ClientModal } from '../components/ClientModal';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { formatCurrency } from '../utils/format';
+import { ORDER_STATUS_OPTIONS, getOrderStatusMeta } from '../utils/orderStatus';
 
 interface CartItem {
     recipe: Recipe;
     quantity: number;
-}
-
-const ORDER_STATUS_OPTIONS = [
-    { value: 'Pending', label: 'Pendente' },
-    { value: 'Processing', label: 'Em Preparo' },
-    { value: 'Completed', label: 'Concluído' },
-    { value: 'Cancelled', label: 'Cancelado' },
-];
-
-export function getOrderStatusMeta(status?: string) {
-    switch (status) {
-        case 'Processing':
-            return { label: 'Em Preparo', color: 'blue' };
-        case 'Completed':
-            return { label: 'Concluído', color: 'emerald' };
-        case 'Cancelled':
-            return { label: 'Cancelado', color: 'red' };
-        case 'Pending':
-        default:
-            return { label: 'Pendente', color: 'yellow' };
-    }
 }
 
 function Orders() {

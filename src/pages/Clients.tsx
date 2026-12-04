@@ -12,7 +12,7 @@ import { ClientModal } from '../components/ClientModal';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { notifications } from '@mantine/notifications';
 import { formatCurrency } from '../utils/format';
-import { getOrderStatusMeta } from './Orders';
+import { getOrderStatusMeta } from '../utils/orderStatus';
 
 function Clients() {
     const [clients, setClients] = useState<Client[]>([]);
