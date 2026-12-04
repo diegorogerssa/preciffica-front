@@ -198,6 +198,22 @@ class ApiService {
         });
     }
 
+    async uploadRecipeImage(file: File): Promise<ApiResponse<string>> {
+        const formData = new FormData();
+        formData.append('file', file);
+
+        const response = await fetch(`${API_BASE_URL}/recipes/upload-image`, {
+            method: 'POST',
+            body: formData,
+        });
+
+        const payload = await response.json().catch(() => null);
+        if (!response.ok || (payload && payload.isSuccess === false)) {
+            throw new Error(payload?.message || `HTTP error! status: ${response.status}`);
+        }
+        return payload;
+    }
+
     // Clients
     async getClients() {
         return this.request<Client[]>('/clients');

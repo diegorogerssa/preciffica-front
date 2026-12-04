@@ -76,18 +76,21 @@ function Recipes() {
     const salaryProfit = Math.max(0, activeFinalPrice - costWithTaxes - companyProfit);
     const pricePerKg = finalWeight > 0 ? (activeFinalPrice / finalWeight) * 1000 : 0;
 
-    const handleImageUpload = (file: File | null) => {
+    const handleImageUpload = async (file: File | null) => {
         if (!file) {
             setImageUrl('');
             return;
         }
-        const reader = new FileReader();
-        reader.onload = () => {
-            if (typeof reader.result === 'string') {
-                setImageUrl(reader.result);
+        try {
+            const res = await api.uploadRecipeImage(file);
+            if (res.isSuccess && res.data) {
+                setImageUrl(res.data);
+                notifications.show({ title: 'Imagem enviada', message: 'Imagem salva com sucesso.', color: 'emerald' });
             }
-        };
-        reader.readAsDataURL(file);
+        } catch (error) {
+            console.error('Error uploading image:', error);
+            notifications.show({ title: 'Erro', message: 'Erro ao enviar imagem.', color: 'red' });
+        }
     };
 
     const handleAddIngredient = (productIdStr: string | null) => {
