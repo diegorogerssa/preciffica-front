@@ -1,8 +1,13 @@
+import { useState } from 'react';
 import { Outlet, Link, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Package, ChefHat, ShoppingCart, Users, Settings } from 'lucide-react';
+import { ActionIcon, Drawer } from '@mantine/core';
+import {
+    LayoutDashboard, Package, ChefHat, ShoppingCart, Users, Settings, Menu
+} from 'lucide-react';
 
 function Layout() {
     const location = useLocation();
+    const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
     const isActive = (path: string) => location.pathname === path;
 
@@ -14,8 +19,75 @@ function Layout() {
         { path: '/clients', icon: Users, label: 'Clientes' },
     ];
 
+    const renderNavContent = (onNavigate?: () => void) => (
+        <>
+            <nav className="sidebar-nav">
+                <ul className="nav-list">
+                    {navItems.map((item) => {
+                        const Icon = item.icon;
+                        const active = isActive(item.path);
+
+                        return (
+                            <li key={item.path}>
+                                <Link
+                                    to={item.path}
+                                    className={`nav-link ${active ? 'active' : ''}`}
+                                    onClick={onNavigate}
+                                >
+                                    <Icon size={18} />
+                                    <span>{item.label}</span>
+                                </Link>
+                            </li>
+                        );
+                    })}
+                </ul>
+            </nav>
+
+            <div className="sidebar-footer">
+                <Link
+                    to="/settings"
+                    className={`nav-link ${isActive('/settings') ? 'active' : ''}`}
+                    onClick={onNavigate}
+                >
+                    <Settings size={18} />
+                    <span>Configurações</span>
+                </Link>
+            </div>
+        </>
+    );
+
     return (
         <div className="app-shell">
+            {/* Mobile top bar */}
+            <header className="mobile-header">
+                <div className="sidebar-brand">
+                    <ChefHat size={22} />
+                    <span className="sidebar-title">Preciffica</span>
+                </div>
+                <ActionIcon
+                    variant="subtle"
+                    color="gray"
+                    size="lg"
+                    aria-label="Abrir menu"
+                    onClick={() => setMobileMenuOpen(true)}
+                >
+                    <Menu size={22} />
+                </ActionIcon>
+            </header>
+
+            <Drawer
+                opened={mobileMenuOpen}
+                onClose={() => setMobileMenuOpen(false)}
+                title="Preciffica"
+                size="xs"
+                padding="md"
+            >
+                <div style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 80px)' }}>
+                    {renderNavContent(() => setMobileMenuOpen(false))}
+                </div>
+            </Drawer>
+
+            {/* Desktop sidebar */}
             <aside className="sidebar">
                 <div className="sidebar-header">
                     <div className="sidebar-brand">
@@ -25,44 +97,7 @@ function Layout() {
                     <p className="sidebar-subtitle">GESTÃO DE RECEITAS</p>
                 </div>
 
-                <nav className="sidebar-nav">
-                    <ul className="nav-list">
-                        {navItems.map((item) => {
-                            const Icon = item.icon;
-                            const active = isActive(item.path);
-
-                            return (
-                                <li key={item.path}>
-                                    <Link
-                                        to={item.path}
-                                        className={`nav-link ${active ? 'active' : ''}`}
-                                    >
-                                        <Icon size={18} />
-                                        <span>{item.label}</span>
-                                    </Link>
-                                </li>
-                            );
-                        })}
-                    </ul>
-                </nav>
-
-                <div className="sidebar-footer">
-                    <Link
-                        to="/settings"
-                        className={`nav-link ${isActive('/settings') ? 'active' : ''}`}
-                    >
-                        <Settings size={18} />
-                        <span>Configurações</span>
-                    </Link>
-
-                    <div className="user-profile">
-                        <div className="user-avatar">AD</div>
-                        <div>
-                            <div className="user-name">Admin</div>
-                            <div className="user-email">admin@chef.com</div>
-                        </div>
-                    </div>
-                </div>
+                {renderNavContent()}
             </aside>
 
             <main className="main-content">
