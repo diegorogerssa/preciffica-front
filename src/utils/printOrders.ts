@@ -1,18 +1,23 @@
+import { jsPDF } from 'jspdf';
 import type { Order } from '../services/api';
 import { formatCurrency } from './format';
 import { getOrderStatusMeta } from './orderStatus';
 
-function escapeHtml(value: string): string {
-    return value
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-}
+export async function exportOrdersPdfA4(orders: Order[]): Promise<'shared' | 'downloaded'> {
+    const doc = new jsPDF({
+        orientation: 'portrait',
+        unit: 'mm',
+        format: 'a4',
+    });
 
-export function printOrdersA4(orders: Order[]) {
-    if (!orders || orders.length === 0) return;
+    const pageWidth = 210;
+    const pageHeight = 297;
+    const margin = 10;
+    const colGap = 8;
+    const rowGap = 7;
+    const colWidth = (pageWidth - margin * 2 - colGap) / 2; // 91mm
+    const cardPadding = 4.5;
+    const innerWidth = colWidth - cardPadding * 2;
 
     const generatedAt = new Date().toLocaleString('pt-BR', {
         day: '2-digit',
@@ -22,271 +27,240 @@ export function printOrdersA4(orders: Order[]) {
         minute: '2-digit',
     });
 
-    const cardsHtml = orders
-        .map((order) => {
-            const statusLabel = getOrderStatusMeta(order.status).label;
-            const dateLabel = new Date(order.date).toLocaleDateString('pt-BR');
-            const channelLabel =
-                order.saleType?.toLowerCase() === 'platform' ? 'Plataforma / iFood' : 'Venda Direta';
+    const drawPageHeader = () => {
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(11);
+        doc.setTextColor(5, 150, 105);
+        doc.text(`Preciffica — Pedidos (${orders.length})`, margin, margin + 4);
 
-            const itemsRows =
-                order.items && order.items.length > 0
-                    ? order.items
-                          .map(
-                              (item) => `
-                            <div class="item-row">
-                                <span class="item-name"><strong>${item.quantity}x</strong> ${escapeHtml(item.recipeName || `Receita #${item.recipeId}`)}</span>
-                                <span class="item-price">${escapeHtml(formatCurrency(item.subtotal ?? (item.unitPrice || 0) * item.quantity))}</span>
-                            </div>`
-                          )
-                          .join('')
-                    : `<div class="item-row"><span class="item-name">${escapeHtml(order.itemsSummary || '1 item')}</span></div>`;
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8.5);
+        doc.setTextColor(100, 116, 139);
+        doc.text(
+            `Gerado em ${generatedAt} • Recorte nas linhas tracejadas`,
+            pageWidth - margin,
+            margin + 4,
+            { align: 'right' }
+        );
 
-            const deliveryRow =
-                order.deliveryFee && order.deliveryFee > 0
-                    ? `<div class="total-sub"><span>Taxa de Entrega</span><span>${escapeHtml(formatCurrency(order.deliveryFee))}</span></div>`
-                    : '';
-
-            const phoneLine = order.clientPhone
-                ? `<div class="client-meta">Tel: ${escapeHtml(order.clientPhone)}</div>`
-                : '';
-
-            const locationLine = order.clientLocation
-                ? `<div class="client-meta">End: ${escapeHtml(order.clientLocation)}</div>`
-                : '';
-
-            return `
-                <article class="order-card">
-                    <span class="cut-mark" aria-hidden="true">✂</span>
-                    <div class="card-header">
-                        <div>
-                            <div class="order-id">Pedido #${order.id}</div>
-                            <div class="order-date">${escapeHtml(dateLabel)} • ${escapeHtml(channelLabel)}</div>
-                        </div>
-                        <span class="status-pill">${escapeHtml(statusLabel)}</span>
-                    </div>
-
-                    <div class="client-box">
-                        <div class="client-name">${escapeHtml(order.clientName || `Cliente #${order.clientId}`)}</div>
-                        ${phoneLine}
-                        ${locationLine}
-                    </div>
-
-                    <div class="items-box">
-                        <div class="section-label">ITENS</div>
-                        ${itemsRows}
-                    </div>
-
-                    <div class="card-footer">
-                        ${deliveryRow}
-                        <div class="total-main">
-                            <span>TOTAL A COBRAR</span>
-                            <strong>${escapeHtml(formatCurrency(order.totalValue))}</strong>
-                        </div>
-                    </div>
-                </article>
-            `;
-        })
-        .join('');
-
-    const html = `<!doctype html>
-<html lang="pt-BR">
-<head>
-    <meta charset="UTF-8" />
-    <title>Preciffica — Impressão de Pedidos</title>
-    <style>
-        @page {
-            size: A4 portrait;
-            margin: 10mm;
-        }
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-        }
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
-            color: #0f172a;
-            background: #ffffff;
-            -webkit-print-color-adjust: exact;
-            print-color-adjust: exact;
-        }
-        .sheet-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: baseline;
-            padding-bottom: 6px;
-            margin-bottom: 10px;
-            border-bottom: 1px solid #cbd5e1;
-            font-size: 11px;
-            color: #475569;
-        }
-        .sheet-header strong {
-            font-size: 13px;
-            color: #059669;
-        }
-        .cards-grid {
-            display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            gap: 8mm;
-        }
-        .order-card {
-            position: relative;
-            border: 1.5px dashed #64748b;
-            border-radius: 8px;
-            padding: 12px 13px;
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-            break-inside: avoid;
-            page-break-inside: avoid;
-            background: #ffffff;
-        }
-        .cut-mark {
-            position: absolute;
-            top: -9px;
-            right: 10px;
-            background: #ffffff;
-            padding: 0 4px;
-            font-size: 11px;
-            color: #64748b;
-        }
-        .card-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-start;
-            gap: 8px;
-            border-bottom: 1px solid #e2e8f0;
-            padding-bottom: 6px;
-        }
-        .order-id {
-            font-size: 14px;
-            font-weight: 700;
-            color: #0f172a;
-        }
-        .order-date {
-            font-size: 10px;
-            color: #64748b;
-            margin-top: 1px;
-        }
-        .status-pill {
-            font-size: 10px;
-            font-weight: 700;
-            padding: 2px 7px;
-            border-radius: 999px;
-            border: 1px solid #cbd5e1;
-            background: #f8fafc;
-            color: #334155;
-            white-space: nowrap;
-        }
-        .client-box {
-            background: #f8fafc;
-            border-radius: 6px;
-            padding: 6px 8px;
-        }
-        .client-name {
-            font-size: 12px;
-            font-weight: 700;
-            color: #0f172a;
-        }
-        .client-meta {
-            font-size: 10.5px;
-            color: #475569;
-            margin-top: 2px;
-        }
-        .section-label {
-            font-size: 9px;
-            font-weight: 700;
-            letter-spacing: 0.06em;
-            color: #64748b;
-            margin-bottom: 4px;
-        }
-        .items-box {
-            display: flex;
-            flex-direction: column;
-            gap: 3px;
-        }
-        .item-row {
-            display: flex;
-            justify-content: space-between;
-            gap: 8px;
-            font-size: 11.5px;
-            line-height: 1.35;
-        }
-        .item-name {
-            color: #1e293b;
-        }
-        .item-price {
-            color: #475569;
-            white-space: nowrap;
-            font-weight: 600;
-        }
-        .card-footer {
-            margin-top: auto;
-            border-top: 1px solid #e2e8f0;
-            padding-top: 6px;
-            display: flex;
-            flex-direction: column;
-            gap: 3px;
-        }
-        .total-sub {
-            display: flex;
-            justify-content: space-between;
-            font-size: 10.5px;
-            color: #475569;
-        }
-        .total-main {
-            display: flex;
-            justify-content: space-between;
-            align-items: baseline;
-            font-size: 12px;
-            color: #0f172a;
-        }
-        .total-main strong {
-            font-size: 14px;
-            color: #047857;
-        }
-    </style>
-</head>
-<body>
-    <header class="sheet-header">
-        <strong>Preciffica — Pedidos (${orders.length})</strong>
-        <span>Impresso em ${escapeHtml(generatedAt)} • Recorte nas linhas tracejadas</span>
-    </header>
-    <main class="cards-grid">
-        ${cardsHtml}
-    </main>
-</body>
-</html>`;
-
-    const iframe = document.createElement('iframe');
-    iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = '0';
-    document.body.appendChild(iframe);
-
-    const doc = iframe.contentWindow?.document;
-    if (!doc || !iframe.contentWindow) {
-        document.body.removeChild(iframe);
-        return;
-    }
-
-    doc.open();
-    doc.write(html);
-    doc.close();
-
-    const triggerPrint = () => {
-        iframe.contentWindow?.focus();
-        iframe.contentWindow?.print();
-        setTimeout(() => {
-            if (document.body.contains(iframe)) {
-                document.body.removeChild(iframe);
-            }
-        }, 1500);
+        doc.setDrawColor(203, 213, 225);
+        doc.setLineDashPattern([], 0);
+        doc.setLineWidth(0.3);
+        doc.line(margin, margin + 6.5, pageWidth - margin, margin + 6.5);
     };
 
-    setTimeout(triggerPrint, 150);
+    const prepareCard = (order: Order) => {
+        const statusLabel = getOrderStatusMeta(order.status).label;
+        const dateLabel = new Date(order.date).toLocaleDateString('pt-BR');
+        const channelLabel =
+            order.saleType?.toLowerCase() === 'platform' ? 'Plataforma / iFood' : 'Venda Direta';
+
+        const clientName = order.clientName || `Cliente #${order.clientId}`;
+        const clientLines: string[] = [];
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8.5);
+        if (order.clientPhone) {
+            clientLines.push(...doc.splitTextToSize(`Tel: ${order.clientPhone}`, innerWidth - 4));
+        }
+        if (order.clientLocation) {
+            clientLines.push(...doc.splitTextToSize(`End: ${order.clientLocation}`, innerWidth - 4));
+        }
+
+        const itemEntries =
+            order.items && order.items.length > 0
+                ? order.items.map((item) => {
+                      const label = `${item.quantity}x ${item.recipeName || `Receita #${item.recipeId}`}`;
+                      const price = formatCurrency(item.subtotal ?? (item.unitPrice || 0) * item.quantity);
+                      const wrapped = doc.splitTextToSize(label, innerWidth - 22) as string[];
+                      return { wrapped, price };
+                  })
+                : [
+                      {
+                          wrapped: doc.splitTextToSize(order.itemsSummary || '1 item', innerWidth) as string[],
+                          price: '',
+                      },
+                  ];
+
+        const headerHeight = 11;
+        const clientBoxHeight = 6 + clientLines.length * 4 + 2;
+        const itemsHeaderHeight = 5;
+        const itemsHeight = itemEntries.reduce((acc, e) => acc + e.wrapped.length * 4.2 + 1, 0);
+        const footerHeight = (order.deliveryFee && order.deliveryFee > 0 ? 5 : 0) + 8;
+        const totalHeight =
+            cardPadding * 2 + headerHeight + clientBoxHeight + itemsHeaderHeight + itemsHeight + footerHeight + 5;
+
+        return {
+            order,
+            statusLabel,
+            dateLabel,
+            channelLabel,
+            clientName,
+            clientLines,
+            itemEntries,
+            clientBoxHeight,
+            totalHeight,
+        };
+    };
+
+    const prepared = orders.map(prepareCard);
+
+    drawPageHeader();
+    let cursorY = margin + 10;
+
+    for (let i = 0; i < prepared.length; i += 2) {
+        const left = prepared[i];
+        const right = prepared[i + 1];
+        const rowHeight = Math.max(left.totalHeight, right ? right.totalHeight : 0);
+
+        if (cursorY + rowHeight > pageHeight - margin) {
+            doc.addPage();
+            drawPageHeader();
+            cursorY = margin + 10;
+        }
+
+        const pair = right ? [left, right] : [left];
+        pair.forEach((card, colIdx) => {
+            const x = margin + colIdx * (colWidth + colGap);
+            const y = cursorY;
+
+            // Dashed cut border
+            doc.setDrawColor(100, 116, 139);
+            doc.setLineWidth(0.4);
+            doc.setLineDashPattern([2, 1.5], 0);
+            doc.roundedRect(x, y, colWidth, rowHeight, 2, 2);
+            doc.setLineDashPattern([], 0);
+
+            let innerY = y + cardPadding + 3.5;
+
+            // Header: Pedido #ID + Date/Channel + Status
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(11);
+            doc.setTextColor(15, 23, 42);
+            doc.text(`Pedido #${card.order.id}`, x + cardPadding, innerY);
+
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(8);
+            doc.setTextColor(51, 65, 85);
+            doc.text(card.statusLabel.toUpperCase(), x + colWidth - cardPadding, innerY, { align: 'right' });
+
+            innerY += 4;
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(8);
+            doc.setTextColor(100, 116, 139);
+            doc.text(`${card.dateLabel} • ${card.channelLabel}`, x + cardPadding, innerY);
+
+            innerY += 2.5;
+            doc.setDrawColor(226, 232, 240);
+            doc.setLineWidth(0.25);
+            doc.line(x + cardPadding, innerY, x + colWidth - cardPadding, innerY);
+            innerY += 3;
+
+            // Client box
+            doc.setFillColor(248, 250, 252);
+            doc.roundedRect(x + cardPadding, innerY - 1, innerWidth, card.clientBoxHeight, 1.5, 1.5, 'F');
+            innerY += 3.5;
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(9.5);
+            doc.setTextColor(15, 23, 42);
+            doc.text(card.clientName, x + cardPadding + 2, innerY, { maxWidth: innerWidth - 4 });
+
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(8.2);
+            doc.setTextColor(71, 85, 105);
+            for (const line of card.clientLines) {
+                innerY += 4;
+                doc.text(line, x + cardPadding + 2, innerY);
+            }
+
+            innerY += 5.5;
+
+            // Items
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(7.5);
+            doc.setTextColor(100, 116, 139);
+            doc.text('ITENS', x + cardPadding, innerY);
+            innerY += 4;
+
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(9);
+            doc.setTextColor(30, 41, 59);
+            for (const item of card.itemEntries) {
+                item.wrapped.forEach((line, idx) => {
+                    doc.text(line, x + cardPadding, innerY);
+                    if (idx === 0 && item.price) {
+                        doc.setFont('helvetica', 'bold');
+                        doc.setTextColor(71, 85, 105);
+                        doc.text(item.price, x + colWidth - cardPadding, innerY, { align: 'right' });
+                        doc.setFont('helvetica', 'normal');
+                        doc.setTextColor(30, 41, 59);
+                    }
+                    innerY += 4.2;
+                });
+                innerY += 0.8;
+            }
+
+            // Footer pinned to bottom of card
+            const footerBottom = y + rowHeight - cardPadding;
+            const totalLineY = footerBottom - 1;
+            const dividerY =
+                card.order.deliveryFee && card.order.deliveryFee > 0 ? totalLineY - 9 : totalLineY - 4.5;
+
+            doc.setDrawColor(226, 232, 240);
+            doc.setLineWidth(0.25);
+            doc.line(x + cardPadding, dividerY, x + colWidth - cardPadding, dividerY);
+
+            if (card.order.deliveryFee && card.order.deliveryFee > 0) {
+                doc.setFont('helvetica', 'normal');
+                doc.setFontSize(8.5);
+                doc.setTextColor(71, 85, 105);
+                doc.text('Taxa de Entrega', x + cardPadding, totalLineY - 4.8);
+                doc.text(formatCurrency(card.order.deliveryFee), x + colWidth - cardPadding, totalLineY - 4.8, {
+                    align: 'right',
+                });
+            }
+
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(9.5);
+            doc.setTextColor(15, 23, 42);
+            doc.text('TOTAL A COBRAR', x + cardPadding, totalLineY);
+
+            doc.setFontSize(11);
+            doc.setTextColor(4, 120, 87);
+            doc.text(formatCurrency(card.order.totalValue), x + colWidth - cardPadding, totalLineY, {
+                align: 'right',
+            });
+        });
+
+        cursorY += rowHeight + rowGap;
+    }
+
+    const fileName =
+        orders.length === 1
+            ? `pedido-${orders[0].id}-preciffica.pdf`
+            : `pedidos-preciffica-${new Date().toISOString().split('T')[0]}.pdf`;
+
+    const pdfBlob = doc.output('blob');
+    const pdfFile = new File([pdfBlob], fileName, { type: 'application/pdf' });
+
+    if (
+        typeof navigator !== 'undefined' &&
+        typeof navigator.share === 'function' &&
+        typeof navigator.canShare === 'function' &&
+        navigator.canShare({ files: [pdfFile] })
+    ) {
+        try {
+            await navigator.share({
+                files: [pdfFile],
+                title: 'Pedidos Preciffica (A4)',
+            });
+            return 'shared';
+        } catch (err) {
+            if (err instanceof Error && err.name === 'AbortError') {
+                return 'shared';
+            }
+        }
+    }
+
+    doc.save(fileName);
+    return 'downloaded';
 }
