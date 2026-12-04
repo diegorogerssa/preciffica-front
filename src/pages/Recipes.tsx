@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import {
     Button, Card, SimpleGrid, Group, Stack, Text, Title, Box, Badge,
     Modal, TextInput, NumberInput, Textarea, Grid, Divider, Select, Table,
-    ActionIcon, FileInput, Image
+    ActionIcon, FileInput, Image, Loader
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { Plus, ChevronLeft, Save, Trash2, Sparkles, Upload } from 'lucide-react';
@@ -38,6 +38,8 @@ function Recipes() {
     const [finalPriceInput, setFinalPriceInput] = useState(0);
     const [description, setDescription] = useState('');
     const [imageUrl, setImageUrl] = useState<string>('');
+    const [imageStatus, setImageStatus] = useState<'idle' | 'uploading' | 'success' | 'error'>('idle');
+    const [imageError, setImageError] = useState('');
     const [selectedIngredients, setSelectedIngredients] = useState<SelectedIngredient[]>([]);
     const [addingProductId, setAddingProductId] = useState<string | null>(null);
 
@@ -79,17 +81,25 @@ function Recipes() {
     const handleImageUpload = async (file: File | null) => {
         if (!file) {
             setImageUrl('');
+            setImageStatus('idle');
+            setImageError('');
             return;
         }
+        setImageStatus('uploading');
+        setImageError('');
         try {
             const res = await api.uploadRecipeImage(file);
             if (res.isSuccess && res.data) {
                 setImageUrl(res.data);
-                notifications.show({ title: 'Imagem enviada', message: 'Imagem salva com sucesso.', color: 'emerald' });
+                setImageStatus('success');
+            } else {
+                setImageStatus('error');
+                setImageError(res.message || 'Erro ao enviar imagem.');
             }
         } catch (error) {
             console.error('Error uploading image:', error);
-            notifications.show({ title: 'Erro', message: 'Erro ao enviar imagem.', color: 'red' });
+            setImageStatus('error');
+            setImageError(error instanceof Error ? error.message : 'Erro ao enviar imagem.');
         }
     };
 
@@ -176,7 +186,7 @@ function Recipes() {
                         <Button variant="default" onClick={() => setIsCreating(false)} disabled={saving}>
                             Cancelar
                         </Button>
-                        <Button leftSection={<Save size={16} />} onClick={handleSaveRecipe} loading={saving}>
+                        <Button leftSection={<Save size={16} />} onClick={handleSaveRecipe} loading={saving} disabled={imageStatus === 'uploading'}>
                             Salvar Receita
                         </Button>
                     </Group>
@@ -213,15 +223,29 @@ function Recipes() {
                                             onChange={handleImageUpload}
                                         />
                                     </Group>
-                                    {imageUrl && (
-                                        <Image
-                                            src={imageUrl}
-                                            alt="Preview da receita"
-                                            h={140}
-                                            w={220}
-                                            radius="md"
-                                            fit="cover"
-                                        />
+                                    {imageStatus === 'uploading' && (
+                                        <Group gap="xs">
+                                            <Loader size="xs" />
+                                            <Text size="xs" c="dimmed">Enviando imagem...</Text>
+                                        </Group>
+                                    )}
+                                    {imageStatus === 'error' && (
+                                        <Text size="xs" c="red" fw={500}>{imageError}</Text>
+                                    )}
+                                    {imageStatus === 'success' && imageUrl && (
+                                        <Stack gap="xs">
+                                            <Badge color="emerald" variant="light" w="fit-content">
+                                                Imagem carregada com sucesso
+                                            </Badge>
+                                            <Image
+                                                src={imageUrl}
+                                                alt="Preview da receita"
+                                                h={140}
+                                                w={220}
+                                                radius="md"
+                                                fit="cover"
+                                            />
+                                        </Stack>
                                     )}
                                     <Divider my="xs" />
                                     <Text fw={600} size="xs" c="dimmed">% Taxas & Impostos da Receita</Text>
