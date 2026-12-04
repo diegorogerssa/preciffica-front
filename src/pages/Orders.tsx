@@ -14,7 +14,7 @@ import { ClientModal } from '../components/ClientModal';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { formatCurrency, toNumeric, DECIMAL_SEPARATORS } from '../utils/format';
 import { ORDER_STATUS_OPTIONS, getOrderStatusMeta } from '../utils/orderStatus';
-import { printOrdersA4 } from '../utils/printOrders';
+import { PrintOrdersModal } from '../components/PrintOrdersModal';
 
 interface CartItem {
     recipe: Recipe;
@@ -52,6 +52,7 @@ function Orders() {
     const [statusModalOrder, setStatusModalOrder] = useState<Order | null>(null);
     const [updatingStatus, setUpdatingStatus] = useState(false);
     const [selectedPrintIds, setSelectedPrintIds] = useState<number[]>([]);
+    const [printPreviewOrders, setPrintPreviewOrders] = useState<Order[]>([]);
     const [deleteOrderId, setDeleteOrderId] = useState<number | null>(null);
     const [deleting, setDeleting] = useState(false);
     const [clientModalOpened, setClientModalOpened] = useState(false);
@@ -259,7 +260,8 @@ function Orders() {
             });
             return;
         }
-        printOrdersA4(ordersToPrint);
+        setSelectedOrder(null);
+        setPrintPreviewOrders(ordersToPrint);
     };
 
     const handleDeleteOrder = async () => {
@@ -1166,6 +1168,12 @@ function Orders() {
                     </Stack>
                 )}
             </Modal>
+
+            <PrintOrdersModal
+                orders={printPreviewOrders}
+                opened={printPreviewOrders.length > 0}
+                onClose={() => setPrintPreviewOrders([])}
+            />
 
             <ConfirmModal
                 opened={!!deleteOrderId}
