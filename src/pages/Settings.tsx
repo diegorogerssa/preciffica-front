@@ -6,6 +6,7 @@ import {
 import { notifications } from '@mantine/notifications';
 import { Save, TrendingUp, AlertTriangle, RefreshCw } from 'lucide-react';
 import { api } from '../services/api';
+import { toNumeric, DECIMAL_SEPARATORS } from '../utils/format';
 
 function Settings() {
     const [loading, setLoading] = useState(true);
@@ -16,11 +17,9 @@ function Settings() {
         salaryProfitPercentage: 15,
         autoRecalculateRecipeCost: false,
     });
-    const [settings, setSettings] = useState({
-        companyProfitPercentage: 20,
-        salaryProfitPercentage: 15,
-        autoRecalculateRecipeCost: false,
-    });
+    const [companyProfit, setCompanyProfit] = useState<number | string>(20);
+    const [salaryProfit, setSalaryProfit] = useState<number | string>(15);
+    const [autoRecalc, setAutoRecalc] = useState(false);
 
     useEffect(() => {
         loadSettings();
@@ -37,8 +36,10 @@ function Settings() {
                     salaryProfitPercentage: response.data.salaryProfitPercentage,
                     autoRecalculateRecipeCost: response.data.autoRecalculateRecipeCost ?? false,
                 };
-                setSettings(loaded);
                 setInitialSettings(loaded);
+                setCompanyProfit(loaded.companyProfitPercentage);
+                setSalaryProfit(loaded.salaryProfitPercentage);
+                setAutoRecalc(loaded.autoRecalculateRecipeCost);
             }
         } catch (error) {
             console.error('Error loading settings:', error);
@@ -48,10 +49,12 @@ function Settings() {
         }
     };
 
-    const totalProfit = settings.companyProfitPercentage + settings.salaryProfitPercentage;
+    const companyNum = toNumeric(companyProfit);
+    const salaryNum = toNumeric(salaryProfit);
+    const totalProfit = companyNum + salaryNum;
     const isDirty =
-        settings.companyProfitPercentage !== initialSettings.companyProfitPercentage ||
-        settings.salaryProfitPercentage !== initialSettings.salaryProfitPercentage;
+        companyNum !== initialSettings.companyProfitPercentage ||
+        salaryNum !== initialSettings.salaryProfitPercentage;
 
     const handleSave = async () => {
         if (totalProfit >= 100) {
@@ -63,10 +66,15 @@ function Settings() {
             return;
         }
         setSaving(true);
+        const payload = {
+            companyProfitPercentage: companyNum,
+            salaryProfitPercentage: salaryNum,
+            autoRecalculateRecipeCost: autoRecalc,
+        };
         try {
-            const response = await api.updateSettings(settings);
+            const response = await api.updateSettings(payload);
             if (response.isSuccess) {
-                setInitialSettings(settings);
+                setInitialSettings(payload);
                 notifications.show({ title: 'Sucesso', message: 'Configurações salvas com sucesso!', color: 'emerald' });
             }
         } catch (error) {
@@ -107,7 +115,7 @@ function Settings() {
     }
 
     return (
-        <Stack gap="lg" maw={820}>
+        <Stack gap="lg" maw={820} className={isDirty ? 'has-sticky-form-bar' : undefined}>
             <Group justify="space-between" align="center" wrap="wrap" gap="sm">
                 <Box>
                     <Title order={2}>Configurações Financeiras</Title>
@@ -152,22 +160,26 @@ function Settings() {
                             <NumberInput
                                 label="Lucro da Empresa (%)"
                                 description="Reinvestimento e Fundo de Reserva."
+                                placeholder="0"
                                 min={0}
                                 max={99}
-                                value={settings.companyProfitPercentage}
-                                onChange={(val) =>
-                                    setSettings({ ...settings, companyProfitPercentage: Number(val) || 0 })
-                                }
+                                decimalSeparator=","
+                                allowedDecimalSeparators={DECIMAL_SEPARATORS}
+                                inputMode="decimal"
+                                value={companyProfit}
+                                onChange={setCompanyProfit}
                             />
                             <NumberInput
                                 label="Lucro Salário (Pró-labore) (%)"
                                 description="Mão de obra do dono."
+                                placeholder="0"
                                 min={0}
                                 max={99}
-                                value={settings.salaryProfitPercentage}
-                                onChange={(val) =>
-                                    setSettings({ ...settings, salaryProfitPercentage: Number(val) || 0 })
-                                }
+                                decimalSeparator=","
+                                allowedDecimalSeparators={DECIMAL_SEPARATORS}
+                                inputMode="decimal"
+                                value={salaryProfit}
+                                onChange={setSalaryProfit}
                             />
                             <Box className="info-box-green">
                                 Total Lucro: {totalProfit}%
@@ -184,7 +196,7 @@ function Settings() {
                         </Card>
                     </SimpleGrid>
 
-                    <Group justify="flex-end">
+                    <Group justify="flex-end" visibleFrom="md">
                         <Button
                             leftSection={<Save size={16} />}
                             onClick={handleSave}
@@ -196,6 +208,19 @@ function Settings() {
                     </Group>
                 </Stack>
             </Card>
+
+            {/* Mobile sticky save bar */}
+            <Box className="form-sticky-bar" hiddenFrom="md">
+                <Button
+                    fullWidth
+                    leftSection={<Save size={16} />}
+                    onClick={handleSave}
+                    loading={saving}
+                    disabled={totalProfit >= 100}
+                >
+                    Salvar Configurações
+                </Button>
+            </Box>
         </Stack>
     );
 }
