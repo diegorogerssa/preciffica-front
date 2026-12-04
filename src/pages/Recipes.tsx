@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import {
     Button, Card, SimpleGrid, Group, Stack, Text, Title, Box, Badge,
     Modal, TextInput, NumberInput, Textarea, Grid, Divider, Select, Table,
-    ActionIcon, FileInput, Image, Loader, Alert, Tooltip, ScrollArea, Radio
+    ActionIcon, FileInput, Image, Loader, Alert, Tooltip, Radio
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import {
@@ -949,6 +949,7 @@ function Recipes() {
                     title="Adicionar Ingrediente"
                     centered
                     size="md"
+                    lockScroll
                     closeOnClickOutside={false}
                     closeOnEscape={false}
                     withCloseButton={false}
@@ -979,48 +980,39 @@ function Recipes() {
                                         </Badge>
                                     )}
                                 </Group>
-                                <Box
-                                    style={{
-                                        border: '1px solid #e2e8f0',
-                                        borderRadius: 10,
-                                        padding: 6,
-                                        backgroundColor: '#f8fafc',
-                                    }}
-                                >
-                                    <ScrollArea.Autosize mah={230} type="always" offsetScrollbars>
-                                        <Stack gap="xs">
-                                            {availableProductsForModal.map((prod) => {
-                                                const isSelected = pickingProduct?.id === prod.id;
-                                                return (
-                                                    <Card
-                                                        key={prod.id}
-                                                        withBorder
-                                                        radius="md"
-                                                        p="xs"
-                                                        style={{
-                                                            cursor: 'pointer',
-                                                            borderColor: isSelected ? '#059669' : undefined,
-                                                            backgroundColor: isSelected ? '#ecfdf5' : '#ffffff',
-                                                        }}
-                                                        onClick={() => {
-                                                            setPickingProduct(prod);
-                                                            setPickingQty('');
-                                                        }}
-                                                    >
-                                                        <Group justify="space-between" wrap="nowrap">
-                                                            <Box style={{ minWidth: 0 }}>
-                                                                <Text fw={600} size="sm" truncate>{prod.name}</Text>
-                                                                <Text size="xs" c="dimmed">
-                                                                    {prod.packageQuantity} {prod.unit || 'g'} • {formatCurrency(prod.price)}
-                                                                </Text>
-                                                            </Box>
-                                                            {isSelected && <Check size={16} color="#059669" />}
-                                                        </Group>
-                                                    </Card>
-                                                );
-                                            })}
-                                        </Stack>
-                                    </ScrollArea.Autosize>
+                                <Box className="modal-scroll-list">
+                                    <Stack gap="xs">
+                                        {availableProductsForModal.map((prod) => {
+                                            const isSelected = pickingProduct?.id === prod.id;
+                                            return (
+                                                <Card
+                                                    key={prod.id}
+                                                    withBorder
+                                                    radius="md"
+                                                    p="xs"
+                                                    style={{
+                                                        cursor: 'pointer',
+                                                        borderColor: isSelected ? '#059669' : undefined,
+                                                        backgroundColor: isSelected ? '#ecfdf5' : '#ffffff',
+                                                    }}
+                                                    onClick={() => {
+                                                        setPickingProduct(prod);
+                                                        setPickingQty('');
+                                                    }}
+                                                >
+                                                    <Group justify="space-between" wrap="nowrap">
+                                                        <Box style={{ minWidth: 0 }}>
+                                                            <Text fw={600} size="sm" truncate>{prod.name}</Text>
+                                                            <Text size="xs" c="dimmed">
+                                                                {prod.packageQuantity} {prod.unit || 'g'} • {formatCurrency(prod.price)}
+                                                            </Text>
+                                                        </Box>
+                                                        {isSelected && <Check size={16} color="#059669" />}
+                                                    </Group>
+                                                </Card>
+                                            );
+                                        })}
+                                    </Stack>
                                 </Box>
                             </Stack>
                         )}
