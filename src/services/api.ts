@@ -12,6 +12,30 @@ export interface AuthUser {
     email: string;
     displayName?: string | null;
     avatarUrl?: string | null;
+    emailVerified?: boolean;
+    catalogEnabled?: boolean;
+    storeName?: string | null;
+    storeBio?: string | null;
+    storeWhatsApp?: string | null;
+}
+
+export interface PublicCatalogItem {
+    id: number;
+    name: string;
+    description?: string | null;
+    finalWeight: number;
+    yield: number;
+    finalPrice: number;
+    imageUrl?: string | null;
+}
+
+export interface PublicCatalog {
+    username: string;
+    storeName: string;
+    storeBio?: string | null;
+    storeWhatsApp?: string | null;
+    avatarUrl?: string | null;
+    items: PublicCatalogItem[];
 }
 
 export interface AuthResponse {
@@ -81,6 +105,7 @@ export interface Recipe {
     finalPrice?: number;
     imageUrl?: string | null;
     imagePublicId?: string | null;
+    showInCatalog?: boolean;
     currentIngredientsCost?: number;
     hasOutdatedIngredientCost?: boolean;
     ingredients?: RecipeIngredient[];
@@ -89,6 +114,9 @@ export interface Recipe {
 export interface GlobalSettings {
     id?: number;
     defaultProfitPercentage?: number;
+    defaultYield?: number;
+    defaultCardFeePercentage?: number;
+    defaultPlatformFeePercentage?: number;
     companyProfitPercentage: number;
     salaryProfitPercentage: number;
     autoRecalculateRecipeCost?: boolean;
@@ -290,6 +318,56 @@ class ApiService {
         return this.request<AuthUser>('/auth/me');
     }
 
+    async verifyEmail(token: string) {
+        return this.request<boolean>('/auth/verify-email', {
+            method: 'POST',
+            body: JSON.stringify({ token }),
+        });
+    }
+
+    async resendVerification() {
+        return this.request<boolean>('/auth/resend-verification', {
+            method: 'POST',
+        });
+    }
+
+    async forgotPassword(email: string) {
+        return this.request<boolean>('/auth/forgot-password', {
+            method: 'POST',
+            body: JSON.stringify({ email }),
+        });
+    }
+
+    async resetPassword(token: string, newPassword: string) {
+        return this.request<boolean>('/auth/reset-password', {
+            method: 'POST',
+            body: JSON.stringify({ token, newPassword }),
+        });
+    }
+
+    async updateStoreProfile(data: {
+        catalogEnabled: boolean;
+        storeName?: string | null;
+        storeBio?: string | null;
+        storeWhatsApp?: string | null;
+    }) {
+        return this.request<AuthUser>('/auth/store-profile', {
+            method: 'PUT',
+            body: JSON.stringify(data),
+        });
+    }
+
+    async getPublicCatalog(username: string) {
+        const res = await fetch(`${API_BASE_URL}/catalog/${encodeURIComponent(username)}`, {
+            headers: { 'Content-Type': 'application/json' },
+        });
+        const data = (await res.json()) as ApiResponse<PublicCatalog>;
+        if (!res.ok) {
+            throw new Error(data.message || 'Vitrine não encontrada.');
+        }
+        return data;
+    }
+
     // Dashboard
     async getDashboardSummary(days?: number) {
         const qs = days ? `?days=${days}` : '';
@@ -483,7 +561,15 @@ class ApiService {
         return this.request<GlobalSettings>('/settings');
     }
 
-    async updateSettings(data: { defaultProfitPercentage?: number; companyProfitPercentage: number; salaryProfitPercentage: number; autoRecalculateRecipeCost?: boolean }) {
+    async updateSettings(data: {
+        defaultProfitPercentage?: number;
+        defaultYield?: number;
+        defaultCardFeePercentage?: number;
+        defaultPlatformFeePercentage?: number;
+        companyProfitPercentage: number;
+        salaryProfitPercentage: number;
+        autoRecalculateRecipeCost?: boolean;
+    }) {
         return this.request<boolean>('/settings', {
             method: 'PUT',
             body: JSON.stringify(data),

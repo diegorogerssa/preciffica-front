@@ -93,6 +93,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
     }, []);
 
+    const refreshUser = useCallback(async () => {
+        try {
+            const res = await api.getMe();
+            if (res.isSuccess && res.data) {
+                setUser(res.data);
+            }
+        } catch {
+            // Keep existing session state on transient network failure
+        }
+    }, []);
+
+    const updateUserState = useCallback((updated: AuthUser) => {
+        setUser(updated);
+    }, []);
+
     return (
         <AuthContext.Provider
             value={{
@@ -102,6 +117,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 login,
                 register,
                 logout,
+                refreshUser,
+                updateUserState,
             }}
         >
             {children}

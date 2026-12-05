@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import {
     Button, Card, SimpleGrid, Group, Stack, Text, Title, Box, Badge,
     Modal, TextInput, NumberInput, Textarea, Grid, Divider, Select, Table,
-    ActionIcon, FileInput, Image, Loader, Alert, Tooltip, Radio
+    ActionIcon, FileInput, Image, Loader, Alert, Tooltip, Radio, Switch
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import {
@@ -23,6 +23,9 @@ function Recipes() {
     const [products, setProducts] = useState<Product[]>([]);
     const [settings, setSettings] = useState<GlobalSettings>({
         defaultProfitPercentage: 100,
+        defaultYield: 1,
+        defaultCardFeePercentage: 2,
+        defaultPlatformFeePercentage: 12,
         companyProfitPercentage: 10,
         salaryProfitPercentage: 90,
         autoRecalculateRecipeCost: false,
@@ -56,8 +59,7 @@ function Recipes() {
 
     // Recipe form state (number | string so user can freely clear any field)
     const [name, setName] = useState('');
-    const [fixedCostsPct, setFixedCostsPct] = useState<number | string>(10);
-    const [variableCostsPct, setVariableCostsPct] = useState<number | string>(5);
+    const [fixedVariableCostsPct, setFixedVariableCostsPct] = useState<number | string>(30);
     const [profitPct, setProfitPct] = useState<number | string>(100);
     const [yieldQty, setYieldQty] = useState<number | string>(1);
     const [cardFeePct, setCardFeePct] = useState<number | string>(2);
@@ -66,6 +68,7 @@ function Recipes() {
     const [description, setDescription] = useState('');
     const [imageUrl, setImageUrl] = useState<string>('');
     const [imagePublicId, setImagePublicId] = useState<string>('');
+    const [showInCatalog, setShowInCatalog] = useState<boolean>(true);
     const [imageStatus, setImageStatus] = useState<'idle' | 'uploading' | 'success' | 'error'>('idle');
     const [imageError, setImageError] = useState('');
     const [selectedIngredients, setSelectedIngredients] = useState<SelectedIngredient[]>([]);
@@ -89,6 +92,9 @@ function Recipes() {
                 setSettings({
                     id: settingsRes.data.id,
                     defaultProfitPercentage: settingsRes.data.defaultProfitPercentage ?? 100,
+                    defaultYield: settingsRes.data.defaultYield && settingsRes.data.defaultYield > 0 ? settingsRes.data.defaultYield : 1,
+                    defaultCardFeePercentage: settingsRes.data.defaultCardFeePercentage ?? 2,
+                    defaultPlatformFeePercentage: settingsRes.data.defaultPlatformFeePercentage ?? 12,
                     companyProfitPercentage: settingsRes.data.companyProfitPercentage,
                     salaryProfitPercentage: settingsRes.data.salaryProfitPercentage,
                     autoRecalculateRecipeCost: settingsRes.data.autoRecalculateRecipeCost ?? false,
@@ -105,16 +111,16 @@ function Recipes() {
     const resetForm = () => {
         setEditingRecipeId(null);
         setName('');
-        setFixedCostsPct(10);
-        setVariableCostsPct(5);
+        setFixedVariableCostsPct(30);
         setProfitPct(settings.defaultProfitPercentage ?? 100);
-        setYieldQty(1);
-        setCardFeePct(2);
-        setPlatformFeePct(12);
+        setYieldQty(settings.defaultYield && settings.defaultYield > 0 ? settings.defaultYield : 1);
+        setCardFeePct(settings.defaultCardFeePercentage ?? 2);
+        setPlatformFeePct(settings.defaultPlatformFeePercentage ?? 12);
         setFinalPriceInput('');
         setDescription('');
         setImageUrl('');
         setImagePublicId('');
+        setShowInCatalog(true);
         setImageStatus('idle');
         setImageError('');
         setSelectedIngredients([]);
@@ -129,16 +135,17 @@ function Recipes() {
     const openEditForm = (recipe: Recipe) => {
         setEditingRecipeId(recipe.id);
         setName(recipe.name || '');
-        setFixedCostsPct(recipe.fixedCostsPercentage ?? 10);
-        setVariableCostsPct(recipe.variableCostsPercentage ?? 5);
+        const unifiedCosts = Number(((recipe.fixedCostsPercentage ?? 0) + (recipe.variableCostsPercentage ?? 0)).toFixed(2));
+        setFixedVariableCostsPct(unifiedCosts);
         setProfitPct(recipe.profitPercentage ?? settings.defaultProfitPercentage ?? 100);
         setYieldQty(recipe.yield && recipe.yield > 0 ? recipe.yield : 1);
-        setCardFeePct(recipe.cardFeePercentage ?? 2);
-        setPlatformFeePct(recipe.platformFeePercentage ?? 12);
+        setCardFeePct(recipe.cardFeePercentage ?? 0);
+        setPlatformFeePct(recipe.platformFeePercentage ?? 0);
         setFinalPriceInput(recipe.finalPrice && recipe.finalPrice > 0 ? recipe.finalPrice : '');
         setDescription(recipe.description || '');
         setImageUrl(recipe.imageUrl || '');
         setImagePublicId(recipe.imagePublicId || '');
+        setShowInCatalog(recipe.showInCatalog ?? true);
         setImageStatus(recipe.imageUrl ? 'success' : 'idle');
         setImageError('');
         setSelectedIngredients(
@@ -155,16 +162,17 @@ function Recipes() {
     const openDuplicateForm = (recipe: Recipe) => {
         setEditingRecipeId(null);
         setName(`${recipe.name} (Cópia)`);
-        setFixedCostsPct(recipe.fixedCostsPercentage ?? 10);
-        setVariableCostsPct(recipe.variableCostsPercentage ?? 5);
+        const unifiedCosts = Number(((recipe.fixedCostsPercentage ?? 0) + (recipe.variableCostsPercentage ?? 0)).toFixed(2));
+        setFixedVariableCostsPct(unifiedCosts);
         setProfitPct(recipe.profitPercentage ?? settings.defaultProfitPercentage ?? 100);
         setYieldQty(recipe.yield && recipe.yield > 0 ? recipe.yield : 1);
-        setCardFeePct(recipe.cardFeePercentage ?? 2);
-        setPlatformFeePct(recipe.platformFeePercentage ?? 12);
+        setCardFeePct(recipe.cardFeePercentage ?? 0);
+        setPlatformFeePct(recipe.platformFeePercentage ?? 0);
         setFinalPriceInput(recipe.finalPrice && recipe.finalPrice > 0 ? recipe.finalPrice : '');
         setDescription(recipe.description || '');
         setImageUrl(recipe.imageUrl || '');
         setImagePublicId('');
+        setShowInCatalog(recipe.showInCatalog ?? true);
         setImageStatus(recipe.imageUrl ? 'success' : 'idle');
         setImageError('');
         setSelectedIngredients(
@@ -193,6 +201,9 @@ function Recipes() {
         try {
             await api.updateSettings({
                 defaultProfitPercentage: settings.defaultProfitPercentage ?? 100,
+                defaultYield: settings.defaultYield ?? 1,
+                defaultCardFeePercentage: settings.defaultCardFeePercentage ?? 2,
+                defaultPlatformFeePercentage: settings.defaultPlatformFeePercentage ?? 12,
                 companyProfitPercentage: settings.companyProfitPercentage,
                 salaryProfitPercentage: settings.salaryProfitPercentage,
                 autoRecalculateRecipeCost: autoRecalc,
@@ -219,8 +230,7 @@ function Recipes() {
     };
 
     // Numeric values for calculation
-    const fixedCostsNum = toNumeric(fixedCostsPct);
-    const variableCostsNum = toNumeric(variableCostsPct);
+    const fixedVariableCostsNum = toNumeric(fixedVariableCostsPct);
     const profitPctNum = Math.max(0, toNumeric(profitPct));
     const yieldNum = Math.max(1, toNumeric(yieldQty) || 1);
     const cardFeeNum = toNumeric(cardFeePct);
@@ -258,7 +268,7 @@ function Recipes() {
         return `${Math.round(grams).toLocaleString('pt-BR')} g`;
     };
 
-    const internalTaxesPct = fixedCostsNum + variableCostsNum;
+    const internalTaxesPct = fixedVariableCostsNum;
     const taxesAmount = baseCost * (internalTaxesPct / 100);
     const costWithTaxes = baseCost + taxesAmount;
     const unitCostWithTaxes = costWithTaxes / yieldNum;
@@ -366,8 +376,8 @@ function Recipes() {
             cost: Number(baseCost.toFixed(2)),
             finalWeight: Number(approxWeightGrams.toFixed(2)),
             description: description.trim() || undefined,
-            fixedCostsPercentage: Number(fixedCostsNum),
-            variableCostsPercentage: Number(variableCostsNum),
+            fixedCostsPercentage: Number(fixedVariableCostsNum),
+            variableCostsPercentage: 0,
             profitPercentage: Number(profitPctNum),
             yield: Number(yieldNum),
             cardFeePercentage: Number(cardFeeNum),
@@ -377,6 +387,7 @@ function Recipes() {
             finalPrice: Number(activeFinalPrice.toFixed(2)),
             imageUrl: imageUrl || undefined,
             imagePublicId: imagePublicId || undefined,
+            showInCatalog,
             ingredients: selectedIngredients
                 .map((i) => ({ productId: i.productId, quantity: toNumeric(i.quantity) }))
                 .filter((i) => i.quantity > 0),
@@ -579,32 +590,31 @@ function Recipes() {
                                             />
                                         </Stack>
                                     )}
+                                    <Switch
+                                        label="Exibir na Vitrine / Cardápio Online"
+                                        description="Quando sua vitrine estiver habilitada em Configurações, este produto aparecerá para seus clientes."
+                                        checked={showInCatalog}
+                                        onChange={(e) => {
+                                            setShowInCatalog(e.currentTarget.checked);
+                                            setIsDirty(true);
+                                        }}
+                                        color="emerald"
+                                        mt={4}
+                                    />
                                     <Divider my="xs" />
                                     <Text fw={600} size="xs" c="dimmed">% Taxas, Lucro & Rendimento da Receita</Text>
                                     <SimpleGrid cols={{ base: 1, sm: 2 }}>
                                         <NumberInput
-                                            label="Custos Fixos/Impostos (%)"
-                                            placeholder="0"
+                                            label="Custos Fixos e Variáveis (%)"
+                                            description="Percentual único para impostos, água, luz, gás e custos fixos"
+                                            placeholder="30"
                                             min={0}
                                             decimalSeparator=","
                                             allowedDecimalSeparators={DECIMAL_SEPARATORS}
                                             inputMode="decimal"
-                                            value={fixedCostsPct}
+                                            value={fixedVariableCostsPct}
                                             onChange={(val) => {
-                                                setFixedCostsPct(val);
-                                                setIsDirty(true);
-                                            }}
-                                        />
-                                        <NumberInput
-                                            label="Custos Variáveis (%)"
-                                            placeholder="0"
-                                            min={0}
-                                            decimalSeparator=","
-                                            allowedDecimalSeparators={DECIMAL_SEPARATORS}
-                                            inputMode="decimal"
-                                            value={variableCostsPct}
-                                            onChange={(val) => {
-                                                setVariableCostsPct(val);
+                                                setFixedVariableCostsPct(val);
                                                 setIsDirty(true);
                                             }}
                                         />
