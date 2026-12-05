@@ -1,15 +1,57 @@
+import { useEffect, useState } from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
-import { ActionIcon, Box, Button, Divider, Group, Text, Tooltip } from '@mantine/core';
+import { ActionIcon, Alert, Box, Button, Divider, Group, Text, Tooltip } from '@mantine/core';
+import { notifications } from '@mantine/notifications';
 import {
-    LayoutDashboard, Package, ChefHat, ShoppingCart, Users, Settings, LogOut
+    LayoutDashboard, Package, ChefHat, ShoppingCart, Users, Settings, LogOut, Mail
 } from 'lucide-react';
 import { InstallAppButton, IosInstallBanner } from './InstallAppPrompt';
 import { useAuth } from '../contexts/authContextDef';
+import { api } from '../services/api';
 
 function Layout() {
     const location = useLocation();
     const navigate = useNavigate();
     const { user, logout } = useAuth();
+    const [resendingEmail, setResendingEmail] = useState(false);
+    const [resendCooldown, setResendCooldown] = useState(0);
+
+    useEffect(() => {
+        if (resendCooldown <= 0) return;
+        const timer = window.setInterval(() => {
+            setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+        }, 1000);
+        return () => window.clearInterval(timer);
+    }, [resendCooldown]);
+
+    const handleResendVerification = async () => {
+        setResendingEmail(true);
+        try {
+            const res = await api.resendVerification();
+            if (res.isSuccess) {
+                setResendCooldown(60);
+                notifications.show({
+                    title: 'E-mail enviado',
+                    message: res.message || 'Enviamos um novo link de confirmação para o seu e-mail.',
+                    color: 'emerald',
+                });
+            } else {
+                notifications.show({
+                    title: 'Atenção',
+                    message: res.message || 'Não foi possível reenviar o e-mail.',
+                    color: 'yellow',
+                });
+            }
+        } catch (err) {
+            notifications.show({
+                title: 'Erro',
+                message: err instanceof Error ? err.message : 'Erro ao reenviar e-mail de confirmação.',
+                color: 'red',
+            });
+        } finally {
+            setResendingEmail(false);
+        }
+    };
 
     const isActive = (path: string) => location.pathname === path;
 
@@ -135,6 +177,31 @@ function Layout() {
 
             <main className="main-content">
                 <IosInstallBanner />
+                {user && user.emailVerified === false && (
+                    <Alert
+                        color="yellow"
+                        variant="light"
+                        radius="md"
+                        mb="md"
+                        icon={<Mail size={18} />}
+                    >
+                        <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+                            <Text size="xs">
+                                Confirme seu e-mail (<strong>{user.email}</strong>) para proteger sua conta e liberar a Vitrine Online.
+                            </Text>
+                            <Button
+                                size="compact-xs"
+                                variant="light"
+                                color="yellow"
+                                loading={resendingEmail}
+                                disabled={resendCooldown > 0}
+                                onClick={handleResendVerification}
+                            >
+                                {resendCooldown > 0 ? `Reenviar em ${resendCooldown}s` : 'Reenviar e-mail'}
+                            </Button>
+                        </Group>
+                    </Alert>
+                )}
                 <Outlet />
             </main>
 

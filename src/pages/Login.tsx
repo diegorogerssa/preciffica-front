@@ -96,6 +96,12 @@ function Login() {
                                 disabled={submitting}
                             />
 
+                            <Group justify="flex-end" mt={-6}>
+                                <Anchor component={Link} to="/forgot-password" size="xs" c="emerald.7" fw={500}>
+                                    Esqueci minha senha
+                                </Anchor>
+                            </Group>
+
                             <Button
                                 type="submit"
                                 color="emerald"
