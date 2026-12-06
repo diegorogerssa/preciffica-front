@@ -80,6 +80,7 @@ export interface AuthUser {
     showFeaturedSection?: boolean;
     showBestSellerBadge?: boolean;
     showWeightAndYield?: boolean;
+    showProductQuestionButton?: boolean;
     storeWhatsAppGreeting?: string | null;
     storeCheckoutFields?: StoreCheckoutField[];
 }
@@ -120,6 +121,7 @@ export interface PublicCatalog {
     showFeaturedSection?: boolean;
     showBestSellerBadge?: boolean;
     showWeightAndYield?: boolean;
+    showProductQuestionButton?: boolean;
     storeWhatsAppGreeting?: string | null;
     categories?: string[];
     categoryDetails?: PublicCatalogCategory[];
@@ -472,6 +474,7 @@ class ApiService {
         showFeaturedSection?: boolean;
         showBestSellerBadge?: boolean;
         showWeightAndYield?: boolean;
+        showProductQuestionButton?: boolean;
         storeWhatsAppGreeting?: string | null;
         storeCheckoutFields?: StoreCheckoutField[];
     }) {
@@ -653,6 +656,13 @@ class ApiService {
         return this.request<boolean>(`/recipes/${id}`, {
             method: 'PUT',
             body: JSON.stringify(data),
+        });
+    }
+
+    async updateRecipeCatalogVisibility(id: number, showInCatalog: boolean) {
+        return this.request<boolean>(`/recipes/${id}/catalog-visibility`, {
+            method: 'PATCH',
+            body: JSON.stringify({ showInCatalog }),
         });
     }
 

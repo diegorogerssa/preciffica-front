@@ -42,6 +42,7 @@ import {
     ListChecks,
     Megaphone,
     MessageCircle,
+    MessageCircleQuestion,
     Monitor,
     Palette,
     Pencil,
@@ -67,7 +68,7 @@ import {
     type StoreCustomColors,
 } from '../services/api';
 import { useAuth } from '../contexts/authContextDef';
-import { CATEGORY_ICONS, getCategoryIconByKey } from '../constants/categoryIcons';
+import { getCategoryIconByKey } from '../constants/categoryIcons';
 import {
     DEFAULT_CUSTOM_COLORS,
     STOREFRONT_THEMES,
@@ -79,6 +80,7 @@ import { removeLightBackgroundFromPng } from '../utils/pngBackground';
 import { buildBagWhatsAppMessage, buildSampleCheckoutValues } from '../utils/whatsappMessage';
 import { formatCurrency } from '../utils/format';
 import { CategoryFormModal } from '../components/CategoryFormModal';
+import { CategoryIconPicker } from '../components/CategoryIconPicker';
 import { ResponsiveSelect } from '../components/ResponsiveSelect';
 import { ConfirmModal } from '../components/ConfirmModal';
 
@@ -180,6 +182,9 @@ function Storefront() {
     const [showFeaturedSection, setShowFeaturedSection] = useState(user?.showFeaturedSection ?? true);
     const [showBestSellerBadge, setShowBestSellerBadge] = useState(user?.showBestSellerBadge ?? true);
     const [showWeightAndYield, setShowWeightAndYield] = useState(user?.showWeightAndYield ?? true);
+    const [showProductQuestionButton, setShowProductQuestionButton] = useState(
+        user?.showProductQuestionButton ?? false
+    );
     const [storeWhatsAppGreeting, setStoreWhatsAppGreeting] = useState(user?.storeWhatsAppGreeting || '');
 
     // Custom "Todos" icon
@@ -260,6 +265,7 @@ function Storefront() {
             setShowFeaturedSection(user.showFeaturedSection ?? true);
             setShowBestSellerBadge(user.showBestSellerBadge ?? true);
             setShowWeightAndYield(user.showWeightAndYield ?? true);
+            setShowProductQuestionButton(user.showProductQuestionButton ?? false);
             setStoreWhatsAppGreeting(user.storeWhatsAppGreeting || '');
             if (user.storeCheckoutFields) {
                 setCheckoutFields(user.storeCheckoutFields);
@@ -487,6 +493,7 @@ function Storefront() {
                 showFeaturedSection,
                 showBestSellerBadge,
                 showWeightAndYield,
+                showProductQuestionButton,
                 storeWhatsAppGreeting: storeWhatsAppGreeting.trim() || null,
                 storeCheckoutFields: fieldsOverride ?? checkoutFields,
             });
@@ -976,17 +983,32 @@ function Storefront() {
                                             <Text fz={11.5} fw={900} c={activeTheme.priceColor}>
                                                 {formatCurrency(price)}
                                             </Text>
-                                            <Center
-                                                style={{
-                                                    width: 20,
-                                                    height: 20,
-                                                    borderRadius: '50%',
-                                                    backgroundColor: activeTheme.primary,
-                                                    color: activeTheme.primaryText,
-                                                }}
-                                            >
-                                                <Plus size={11} />
-                                            </Center>
+                                            <Group gap={4} wrap="nowrap">
+                                                {showProductQuestionButton && storeWhatsApp.trim() && (
+                                                    <Center
+                                                        style={{
+                                                            width: 20,
+                                                            height: 20,
+                                                            borderRadius: '50%',
+                                                            backgroundColor: '#d1fae5',
+                                                            color: '#059669',
+                                                        }}
+                                                    >
+                                                        <MessageCircleQuestion size={11} />
+                                                    </Center>
+                                                )}
+                                                <Center
+                                                    style={{
+                                                        width: 20,
+                                                        height: 20,
+                                                        borderRadius: '50%',
+                                                        backgroundColor: activeTheme.primary,
+                                                        color: activeTheme.primaryText,
+                                                    }}
+                                                >
+                                                    <Plus size={11} />
+                                                </Center>
+                                            </Group>
                                         </Group>
                                     </Box>
                                 </Box>
@@ -1521,42 +1543,11 @@ function Storefront() {
                                         </Group>
 
                                         {allCategoryMode === 'icon' ? (
-                                            <Box
-                                                p={6}
-                                                style={{
-                                                    borderRadius: 10,
-                                                    border: '1px solid #e2e8f0',
-                                                    backgroundColor: '#f8fafc',
-                                                    maxHeight: 132,
-                                                    overflowY: 'auto',
-                                                }}
-                                            >
-                                                <SimpleGrid cols={{ base: 6, sm: 9 }} spacing={4}>
-                                                    {CATEGORY_ICONS.map((opt) => {
-                                                        const IconComp = opt.icon;
-                                                        const selected = storeAllCategoryIconKey === opt.key;
-                                                        return (
-                                                            <UnstyledButton
-                                                                key={opt.key}
-                                                                type="button"
-                                                                title={opt.label}
-                                                                onClick={() => setStoreAllCategoryIconKey(opt.key)}
-                                                                style={{
-                                                                    padding: 6,
-                                                                    borderRadius: 8,
-                                                                    border: selected ? '2px solid #059669' : '1px solid transparent',
-                                                                    backgroundColor: selected ? '#ecfdf5' : '#ffffff',
-                                                                    display: 'flex',
-                                                                    alignItems: 'center',
-                                                                    justifyContent: 'center',
-                                                                }}
-                                                            >
-                                                                <IconComp size={18} color={opt.color} />
-                                                            </UnstyledButton>
-                                                        );
-                                                    })}
-                                                </SimpleGrid>
-                                            </Box>
+                                            <CategoryIconPicker
+                                                value={storeAllCategoryIconKey}
+                                                onChange={setStoreAllCategoryIconKey}
+                                                compact
+                                            />
                                         ) : (
                                             <Group gap="xs" wrap="wrap">
                                                 <FileInput
@@ -1681,6 +1672,14 @@ function Storefront() {
                                     maxLength={240}
                                     value={storeWhatsAppGreeting}
                                     onChange={(e) => setStoreWhatsAppGreeting(e.currentTarget.value)}
+                                />
+
+                                <Switch
+                                    color="emerald"
+                                    label='Exibir botão "Tirar dúvida no WhatsApp" nos produtos'
+                                    description="Mostra um segundo botão de WhatsApp nos itens para o cliente perguntar sobre o produto sem preencher pedido."
+                                    checked={showProductQuestionButton}
+                                    onChange={(e) => setShowProductQuestionButton(e.currentTarget.checked)}
                                 />
 
                                 <Divider />
