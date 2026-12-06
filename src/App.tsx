@@ -7,6 +7,7 @@ import Products from './pages/Products';
 import Recipes from './pages/Recipes';
 import Orders from './pages/Orders';
 import Clients from './pages/Clients';
+import Storefront from './pages/Storefront';
 import Settings from './pages/Settings';
 import Login from './pages/Login';
 import Register from './pages/Register';
@@ -37,6 +38,7 @@ function App() {
               <Route path="recipes" element={<Recipes />} />
               <Route path="orders" element={<Orders />} />
               <Route path="clients" element={<Clients />} />
+              <Route path="vitrine" element={<Storefront />} />
               <Route path="settings" element={<Settings />} />
             </Route>
           </Route>
