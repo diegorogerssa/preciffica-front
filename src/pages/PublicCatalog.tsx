@@ -30,30 +30,20 @@ import {
 import {
     ArrowRight,
     Cake,
-    Candy,
     ChefHat,
     ChevronLeft,
     ChevronRight,
-    Coffee,
-    Cookie,
-    CupSoda,
     Flame,
-    Gift,
     Heart,
-    IceCreamCone,
-    LayoutGrid,
     Megaphone,
     MessageCircle,
     Minus,
-    Pizza,
     Plus,
     Search,
     ShoppingBag,
     SlidersHorizontal,
-    Sparkles,
     Store,
     Trash2,
-    UtensilsCrossed,
 } from 'lucide-react';
 import {
     api,
@@ -62,6 +52,7 @@ import {
     type PublicCatalogItem,
     type StoreCheckoutField,
 } from '../services/api';
+import { getCategoryIconByKey } from '../constants/categoryIcons';
 import { getContrastingTextColor, getStorefrontTheme } from '../constants/storefrontThemes';
 import { CardImageCarousel } from '../components/CardImageCarousel';
 import { CatalogProductDetailModal } from '../components/CatalogProductDetailModal';
@@ -75,27 +66,6 @@ interface BagItem {
 }
 
 type SortOption = 'featured' | 'price-asc' | 'price-desc' | 'name-asc';
-
-interface CategoryVisual {
-    icon: typeof Cake;
-    bg: string;
-    color: string;
-}
-
-function getCategoryVisual(category: string): CategoryVisual {
-    const c = category.toLowerCase();
-    if (c === 'todos') return { icon: LayoutGrid, bg: '#FEF9C3', color: '#B45309' };
-    if (c.includes('bolo')) return { icon: Cake, bg: '#FCE7F3', color: '#DB2777' };
-    if (c.includes('torta')) return { icon: UtensilsCrossed, bg: '#FFEDD5', color: '#EA580C' };
-    if (c.includes('cupcake') || c.includes('muffin')) return { icon: Cookie, bg: '#FEF3C7', color: '#D97706' };
-    if (c.includes('docinho') || c.includes('brigadeiro') || c.includes('trufa')) return { icon: Candy, bg: '#EDE9FE', color: '#7C3AED' };
-    if (c.includes('sobremesa') || c.includes('sorvete') || c.includes('pudim')) return { icon: IceCreamCone, bg: '#E0F2FE', color: '#0284C7' };
-    if (c.includes('kit') || c.includes('festa') || c.includes('combo')) return { icon: Gift, bg: '#DCFCE7', color: '#15803D' };
-    if (c.includes('salgado') || c.includes('pizza')) return { icon: Pizza, bg: '#FEE2E2', color: '#DC2626' };
-    if (c.includes('bebida') || c.includes('suco')) return { icon: CupSoda, bg: '#DBEAFE', color: '#2563EB' };
-    if (c.includes('café') || c.includes('cafe')) return { icon: Coffee, bg: '#F3E8FF', color: '#9333EA' };
-    return { icon: Sparkles, bg: '#F5F5F4', color: '#57534E' };
-}
 
 function formatCatalogWeight(grams: number): string | null {
     if (!grams || grams <= 0) return null;
@@ -219,10 +189,14 @@ function PublicCatalogPage() {
     };
 
     const categoriesList = useMemo<PublicCatalogCategory[]>(() => {
-        const allImageUrl = catalog?.storeAllCategoryImageUrl || null;
-        if (!catalog) return [{ name: 'Todos', imageUrl: null }];
+        const allEntry: PublicCatalogCategory = {
+            name: 'Todos',
+            iconKey: catalog?.storeAllCategoryIconKey || 'layout-grid',
+            imageUrl: catalog?.storeAllCategoryImageUrl || null,
+        };
+        if (!catalog) return [allEntry];
         if (catalog.categoryDetails && catalog.categoryDetails.length > 0) {
-            return [{ name: 'Todos', imageUrl: allImageUrl }, ...catalog.categoryDetails];
+            return [allEntry, ...catalog.categoryDetails];
         }
         const fallbackNames = catalog.categories && catalog.categories.length > 0
             ? catalog.categories
@@ -235,8 +209,8 @@ function PublicCatalogPage() {
             ).sort((a, b) => a.localeCompare(b, 'pt-BR'));
 
         return [
-            { name: 'Todos', imageUrl: allImageUrl },
-            ...fallbackNames.map((name) => ({ name, imageUrl: null })),
+            allEntry,
+            ...fallbackNames.map((name) => ({ name, iconKey: null, imageUrl: null })),
         ];
     }, [catalog]);
 
@@ -1228,8 +1202,11 @@ function PublicCatalogPage() {
                     <Box className="catalog-scroll-row" mb="lg" pt={4}>
                         {categoriesList.map((cat) => {
                             const isActive = selectedCategory.toLowerCase() === cat.name.toLowerCase();
-                            const visual = getCategoryVisual(cat.name);
-                            const IconComponent = visual.icon;
+                            const iconOpt = getCategoryIconByKey(
+                                cat.iconKey,
+                                cat.name === 'Todos' ? 'layout-grid' : 'tag'
+                            );
+                            const IconComponent = iconOpt.icon;
 
                             return (
                                 <UnstyledButton
@@ -1267,7 +1244,7 @@ function PublicCatalogPage() {
                                             <IconComponent
                                                 size={30}
                                                 strokeWidth={isActive ? 2.2 : 1.75}
-                                                color={isActive ? theme.accent : visual.color}
+                                                color={isActive ? theme.accent : iconOpt.color}
                                             />
                                         </Center>
                                     )}

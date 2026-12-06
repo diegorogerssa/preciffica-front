@@ -37,6 +37,7 @@ export interface StoreCustomColors {
 export interface StoreCategory {
     id: number;
     name: string;
+    iconKey?: string | null;
     imageUrl?: string | null;
     imagePublicId?: string | null;
     sortOrder: number;
@@ -44,6 +45,7 @@ export interface StoreCategory {
 
 export interface PublicCatalogCategory {
     name: string;
+    iconKey?: string | null;
     imageUrl?: string | null;
 }
 
@@ -70,6 +72,7 @@ export interface AuthUser {
     storeCustomColors?: StoreCustomColors | null;
     storeAllCategoryImageUrl?: string | null;
     storeAllCategoryImagePublicId?: string | null;
+    storeAllCategoryIconKey?: string | null;
     storeAnnouncementBar?: string | null;
     storeBannerMode?: StoreBannerMode | null;
     storeBannerRecipeId?: number | null;
@@ -109,6 +112,7 @@ export interface PublicCatalog {
     storeTheme?: string | null;
     storeCustomColors?: StoreCustomColors | null;
     storeAllCategoryImageUrl?: string | null;
+    storeAllCategoryIconKey?: string | null;
     storeAnnouncementBar?: string | null;
     storeBannerMode?: StoreBannerMode | null;
     storeBannerRecipeId?: number | null;
@@ -204,6 +208,7 @@ export interface Recipe {
     showInCatalog?: boolean;
     currentIngredientsCost?: number;
     hasOutdatedIngredientCost?: boolean;
+    totalSold?: number;
     ingredients?: RecipeIngredient[];
     images?: RecipeImage[];
 }
@@ -459,6 +464,7 @@ class ApiService {
         storeCustomColors?: StoreCustomColors | null;
         storeAllCategoryImageUrl?: string | null;
         storeAllCategoryImagePublicId?: string | null;
+        storeAllCategoryIconKey?: string | null;
         storeAnnouncementBar?: string | null;
         storeBannerMode?: StoreBannerMode | null;
         storeBannerRecipeId?: number | null;
@@ -486,6 +492,7 @@ class ApiService {
 
     async createCategory(data: {
         name: string;
+        iconKey?: string | null;
         imageUrl?: string | null;
         imagePublicId?: string | null;
         sortOrder?: number;
@@ -500,6 +507,7 @@ class ApiService {
         id: number,
         data: {
             name: string;
+            iconKey?: string | null;
             imageUrl?: string | null;
             imagePublicId?: string | null;
             sortOrder?: number;

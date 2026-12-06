@@ -39,7 +39,6 @@ import {
     ExternalLink,
     Flame,
     FolderPlus,
-    LayoutGrid,
     ListChecks,
     Megaphone,
     MessageCircle,
@@ -68,6 +67,7 @@ import {
     type StoreCustomColors,
 } from '../services/api';
 import { useAuth } from '../contexts/authContextDef';
+import { CATEGORY_ICONS, getCategoryIconByKey } from '../constants/categoryIcons';
 import {
     DEFAULT_CUSTOM_COLORS,
     STOREFRONT_THEMES,
@@ -75,8 +75,10 @@ import {
     getStorefrontTheme,
 } from '../constants/storefrontThemes';
 import { extractPaletteFromImageUrl } from '../utils/logoPalette';
+import { removeLightBackgroundFromPng } from '../utils/pngBackground';
 import { buildBagWhatsAppMessage, buildSampleCheckoutValues } from '../utils/whatsappMessage';
 import { formatCurrency } from '../utils/format';
+import { CategoryFormModal } from '../components/CategoryFormModal';
 import { ResponsiveSelect } from '../components/ResponsiveSelect';
 import { ConfirmModal } from '../components/ConfirmModal';
 
@@ -187,6 +189,12 @@ function Storefront() {
     const [storeAllCategoryImagePublicId, setStoreAllCategoryImagePublicId] = useState(
         user?.storeAllCategoryImagePublicId || ''
     );
+    const [storeAllCategoryIconKey, setStoreAllCategoryIconKey] = useState(
+        user?.storeAllCategoryIconKey || 'layout-grid'
+    );
+    const [allCategoryMode, setAllCategoryMode] = useState<'icon' | 'image'>(
+        user?.storeAllCategoryImageUrl ? 'image' : 'icon'
+    );
     const [uploadingAllCategory, setUploadingAllCategory] = useState(false);
 
     const [checkoutFields, setCheckoutFields] = useState<StoreCheckoutField[]>(
@@ -212,11 +220,6 @@ function Storefront() {
     const [loadingCategories, setLoadingCategories] = useState(true);
     const [categoryModalOpen, setCategoryModalOpen] = useState(false);
     const [editingCategory, setEditingCategory] = useState<StoreCategory | null>(null);
-    const [categoryName, setCategoryName] = useState('');
-    const [categoryImageUrl, setCategoryImageUrl] = useState('');
-    const [categoryImagePublicId, setCategoryImagePublicId] = useState('');
-    const [uploadingCategoryImage, setUploadingCategoryImage] = useState(false);
-    const [savingCategory, setSavingCategory] = useState(false);
     const [deletingCategoryId, setDeletingCategoryId] = useState<number | null>(null);
     const [deletingCategory, setDeletingCategory] = useState(false);
 
@@ -242,6 +245,8 @@ function Storefront() {
             setStoreCustomColors(user.storeCustomColors || DEFAULT_CUSTOM_COLORS);
             setStoreAllCategoryImageUrl(user.storeAllCategoryImageUrl || '');
             setStoreAllCategoryImagePublicId(user.storeAllCategoryImagePublicId || '');
+            setStoreAllCategoryIconKey(user.storeAllCategoryIconKey || 'layout-grid');
+            setAllCategoryMode(user.storeAllCategoryImageUrl ? 'image' : 'icon');
             setStoreAnnouncementBar(user.storeAnnouncementBar || '');
             setShowBanner(user.showBanner ?? true);
             setStoreBannerMode(user.storeBannerMode || 'custom');
@@ -405,10 +410,15 @@ function Storefront() {
         if (!file) return;
         setUploadingAllCategory(true);
         try {
-            const res = await api.uploadCategoryImage(file);
+            const processed =
+                file.type === 'image/png' || file.name.toLowerCase().endsWith('.png')
+                    ? await removeLightBackgroundFromPng(file)
+                    : file;
+            const res = await api.uploadCategoryImage(processed);
             if (res.isSuccess && res.data) {
                 setStoreAllCategoryImageUrl(res.data.url);
                 setStoreAllCategoryImagePublicId(res.data.publicId || '');
+                setAllCategoryMode('image');
                 notifications.show({
                     title: 'Ícone de "Todos" carregado',
                     message: 'Clique em "Salvar Vitrine" para aplicar na vitrine.',
@@ -460,8 +470,16 @@ function Storefront() {
                 storePromoSubtitle: storePromoSubtitle.trim() || null,
                 storeTheme,
                 storeCustomColors: storeTheme === 'custom' ? storeCustomColors : user?.storeCustomColors || null,
-                storeAllCategoryImageUrl: storeAllCategoryImageUrl.trim() || null,
-                storeAllCategoryImagePublicId: storeAllCategoryImagePublicId.trim() || null,
+                storeAllCategoryImageUrl:
+                    allCategoryMode === 'image' && storeAllCategoryImageUrl.trim()
+                        ? storeAllCategoryImageUrl.trim()
+                        : null,
+                storeAllCategoryImagePublicId:
+                    allCategoryMode === 'image' && storeAllCategoryImageUrl.trim()
+                        ? storeAllCategoryImagePublicId.trim() || null
+                        : null,
+                storeAllCategoryIconKey:
+                    allCategoryMode === 'icon' ? storeAllCategoryIconKey || 'layout-grid' : null,
                 storeAnnouncementBar: storeAnnouncementBar.trim() || null,
                 storeBannerMode,
                 storeBannerRecipeId: storeBannerMode === 'recipe' ? storeBannerRecipeId : null,
@@ -526,78 +544,12 @@ function Storefront() {
     // Category Modal handlers
     const openCreateCategory = () => {
         setEditingCategory(null);
-        setCategoryName('');
-        setCategoryImageUrl('');
-        setCategoryImagePublicId('');
         setCategoryModalOpen(true);
     };
 
     const openEditCategory = (cat: StoreCategory) => {
         setEditingCategory(cat);
-        setCategoryName(cat.name);
-        setCategoryImageUrl(cat.imageUrl || '');
-        setCategoryImagePublicId(cat.imagePublicId || '');
         setCategoryModalOpen(true);
-    };
-
-    const handleCategoryImageUpload = async (file: File | null) => {
-        if (!file) return;
-        setUploadingCategoryImage(true);
-        try {
-            const res = await api.uploadCategoryImage(file);
-            if (res.isSuccess && res.data) {
-                setCategoryImageUrl(res.data.url);
-                setCategoryImagePublicId(res.data.publicId || '');
-            }
-        } catch (err) {
-            notifications.show({
-                title: 'Erro no upload',
-                message: err instanceof Error ? err.message : 'Não foi possível enviar a imagem da categoria.',
-                color: 'red',
-            });
-        } finally {
-            setUploadingCategoryImage(false);
-        }
-    };
-
-    const handleSaveCategory = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!categoryName.trim()) {
-            notifications.show({ title: 'Atenção', message: 'Informe o nome da categoria.', color: 'yellow' });
-            return;
-        }
-        setSavingCategory(true);
-        try {
-            const payload = {
-                name: categoryName.trim(),
-                imageUrl: categoryImageUrl.trim() || null,
-                imagePublicId: categoryImagePublicId.trim() || null,
-                sortOrder: editingCategory ? editingCategory.sortOrder : categories.length,
-            };
-            const res = editingCategory
-                ? await api.updateCategory(editingCategory.id, payload)
-                : await api.createCategory(payload);
-
-            if (res.isSuccess) {
-                notifications.show({
-                    title: 'Sucesso',
-                    message: editingCategory ? 'Categoria atualizada!' : 'Categoria criada!',
-                    color: 'emerald',
-                });
-                setCategoryModalOpen(false);
-                await loadCategories();
-            } else {
-                notifications.show({ title: 'Atenção', message: res.message, color: 'red' });
-            }
-        } catch (err) {
-            notifications.show({
-                title: 'Erro',
-                message: err instanceof Error ? err.message : 'Erro ao salvar categoria.',
-                color: 'red',
-            });
-        } finally {
-            setSavingCategory(false);
-        }
     };
 
     const handleDeleteCategory = async () => {
@@ -905,38 +857,48 @@ function Storefront() {
 
                     {/* Mini Categories Strip (Borderless!) */}
                     <Group gap={10} wrap="nowrap" style={{ overflowX: 'auto', paddingBottom: 2 }}>
-                        <Stack gap={2} align="center" style={{ minWidth: 46 }}>
-                            {storeAllCategoryImageUrl ? (
-                                <img
-                                    src={storeAllCategoryImageUrl}
-                                    alt="Todos"
-                                    style={{ width: 28, height: 28, objectFit: 'contain' }}
-                                />
-                            ) : (
-                                <LayoutGrid size={22} color={activeTheme.accent} />
-                            )}
-                            <Text fz={9.5} fw={800} c={activeTheme.accent} lh={1.1}>
-                                Todos
-                            </Text>
-                            <Box style={{ width: 18, height: 2, borderRadius: 999, backgroundColor: activeTheme.accent }} />
-                        </Stack>
+                        {(() => {
+                            const allIconOpt = getCategoryIconByKey(storeAllCategoryIconKey, 'layout-grid');
+                            const AllIconComp = allIconOpt.icon;
+                            return (
+                                <Stack gap={2} align="center" style={{ minWidth: 46 }}>
+                                    {allCategoryMode === 'image' && storeAllCategoryImageUrl ? (
+                                        <img
+                                            src={storeAllCategoryImageUrl}
+                                            alt="Todos"
+                                            style={{ width: 28, height: 28, objectFit: 'contain' }}
+                                        />
+                                    ) : (
+                                        <AllIconComp size={22} color={activeTheme.accent} />
+                                    )}
+                                    <Text fz={9.5} fw={800} c={activeTheme.accent} lh={1.1}>
+                                        Todos
+                                    </Text>
+                                    <Box style={{ width: 18, height: 2, borderRadius: 999, backgroundColor: activeTheme.accent }} />
+                                </Stack>
+                            );
+                        })()}
 
-                        {categories.slice(0, 3).map((cat) => (
-                            <Stack key={cat.id} gap={2} align="center" style={{ minWidth: 46, opacity: 0.85 }}>
-                                {cat.imageUrl ? (
-                                    <img
-                                        src={cat.imageUrl}
-                                        alt={cat.name}
-                                        style={{ width: 28, height: 28, objectFit: 'contain' }}
-                                    />
-                                ) : (
-                                    <Cake size={22} color={activeTheme.muted} />
-                                )}
-                                <Text fz={9.5} fw={600} c={activeTheme.text} lh={1.1} lineClamp={1}>
-                                    {cat.name}
-                                </Text>
-                            </Stack>
-                        ))}
+                        {categories.slice(0, 3).map((cat) => {
+                            const catIconOpt = getCategoryIconByKey(cat.iconKey, 'tag');
+                            const CatIconComp = catIconOpt.icon;
+                            return (
+                                <Stack key={cat.id} gap={2} align="center" style={{ minWidth: 46, opacity: 0.85 }}>
+                                    {cat.imageUrl ? (
+                                        <img
+                                            src={cat.imageUrl}
+                                            alt={cat.name}
+                                            style={{ width: 28, height: 28, objectFit: 'contain' }}
+                                        />
+                                    ) : (
+                                        <CatIconComp size={22} color={catIconOpt.color} />
+                                    )}
+                                    <Text fz={9.5} fw={600} c={activeTheme.text} lh={1.1} lineClamp={1}>
+                                        {cat.name}
+                                    </Text>
+                                </Stack>
+                            );
+                        })}
                     </Group>
 
                     {/* Mini Product Cards (2 cols) */}
@@ -1520,56 +1482,112 @@ function Storefront() {
 
                                 {/* Dedicated "Todos" Category Icon Customization */}
                                 <Card withBorder radius="md" p="sm">
-                                    <Group justify="space-between" align="center" wrap="wrap" gap="sm">
-                                        <Group gap="sm" wrap="nowrap">
-                                            <Center style={{ width: 52, height: 52, flexShrink: 0 }}>
-                                                {storeAllCategoryImageUrl ? (
-                                                    <img
-                                                        src={storeAllCategoryImageUrl}
-                                                        alt="Ícone Todos"
-                                                        style={{ width: 48, height: 48, objectFit: 'contain' }}
-                                                    />
-                                                ) : (
-                                                    <LayoutGrid size={28} color="#d97706" />
-                                                )}
-                                            </Center>
-                                            <Box>
-                                                <Text fw={700} size="sm">
-                                                    Ícone da Categoria "Todos"
-                                                </Text>
-                                                <Text size="xs" c="dimmed">
-                                                    Personalize o ícone do filtro inicial da vitrine (opcional).
-                                                </Text>
-                                            </Box>
-                                        </Group>
-                                        <Group gap="xs">
-                                            <FileInput
+                                    <Stack gap="sm">
+                                        <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+                                            <Group gap="sm" wrap="nowrap">
+                                                <Center style={{ width: 48, height: 48, flexShrink: 0 }}>
+                                                    {allCategoryMode === 'image' && storeAllCategoryImageUrl ? (
+                                                        <img
+                                                            src={storeAllCategoryImageUrl}
+                                                            alt="Ícone Todos"
+                                                            style={{ width: 44, height: 44, objectFit: 'contain' }}
+                                                        />
+                                                    ) : (
+                                                        (() => {
+                                                            const opt = getCategoryIconByKey(storeAllCategoryIconKey, 'layout-grid');
+                                                            const IconComp = opt.icon;
+                                                            return <IconComp size={28} color={opt.color} />;
+                                                        })()
+                                                    )}
+                                                </Center>
+                                                <Box>
+                                                    <Text fw={700} size="sm">
+                                                        Ícone da Categoria "Todos"
+                                                    </Text>
+                                                    <Text size="xs" c="dimmed">
+                                                        Escolha um ícone do leque ou envie um PNG transparente.
+                                                    </Text>
+                                                </Box>
+                                            </Group>
+                                            <SegmentedControl
                                                 size="xs"
-                                                w={170}
-                                                placeholder={storeAllCategoryImageUrl ? 'Trocar ícone...' : 'Enviar PNG/JPG'}
-                                                accept="image/png,image/jpeg,image/webp"
-                                                leftSection={<Upload size={13} />}
-                                                disabled={uploadingAllCategory}
-                                                value={null}
-                                                onChange={handleAllCategoryImageUpload}
+                                                value={allCategoryMode}
+                                                onChange={(v) => setAllCategoryMode((v as 'icon' | 'image') || 'icon')}
+                                                data={[
+                                                    { value: 'icon', label: 'Ícone' },
+                                                    { value: 'image', label: 'PNG' },
+                                                ]}
                                             />
-                                            {uploadingAllCategory && <Loader size="xs" />}
-                                            {storeAllCategoryImageUrl && !uploadingAllCategory && (
-                                                <ActionIcon
-                                                    variant="light"
-                                                    color="red"
-                                                    size="sm"
-                                                    aria-label='Restaurar ícone padrão de Todos'
-                                                    onClick={() => {
-                                                        setStoreAllCategoryImageUrl('');
-                                                        setStoreAllCategoryImagePublicId('');
-                                                    }}
-                                                >
-                                                    <X size={14} />
-                                                </ActionIcon>
-                                            )}
                                         </Group>
-                                    </Group>
+
+                                        {allCategoryMode === 'icon' ? (
+                                            <Box
+                                                p={6}
+                                                style={{
+                                                    borderRadius: 10,
+                                                    border: '1px solid #e2e8f0',
+                                                    backgroundColor: '#f8fafc',
+                                                    maxHeight: 132,
+                                                    overflowY: 'auto',
+                                                }}
+                                            >
+                                                <SimpleGrid cols={{ base: 6, sm: 9 }} spacing={4}>
+                                                    {CATEGORY_ICONS.map((opt) => {
+                                                        const IconComp = opt.icon;
+                                                        const selected = storeAllCategoryIconKey === opt.key;
+                                                        return (
+                                                            <UnstyledButton
+                                                                key={opt.key}
+                                                                type="button"
+                                                                title={opt.label}
+                                                                onClick={() => setStoreAllCategoryIconKey(opt.key)}
+                                                                style={{
+                                                                    padding: 6,
+                                                                    borderRadius: 8,
+                                                                    border: selected ? '2px solid #059669' : '1px solid transparent',
+                                                                    backgroundColor: selected ? '#ecfdf5' : '#ffffff',
+                                                                    display: 'flex',
+                                                                    alignItems: 'center',
+                                                                    justifyContent: 'center',
+                                                                }}
+                                                            >
+                                                                <IconComp size={18} color={opt.color} />
+                                                            </UnstyledButton>
+                                                        );
+                                                    })}
+                                                </SimpleGrid>
+                                            </Box>
+                                        ) : (
+                                            <Group gap="xs" wrap="wrap">
+                                                <FileInput
+                                                    size="xs"
+                                                    style={{ flex: 1, minWidth: 180 }}
+                                                    placeholder={storeAllCategoryImageUrl ? 'Trocar PNG...' : 'Enviar PNG sem fundo'}
+                                                    accept="image/png,image/jpeg,image/webp"
+                                                    leftSection={<Upload size={13} />}
+                                                    disabled={uploadingAllCategory}
+                                                    value={null}
+                                                    onChange={handleAllCategoryImageUpload}
+                                                />
+                                                {uploadingAllCategory && <Loader size="xs" />}
+                                                {storeAllCategoryImageUrl && !uploadingAllCategory && (
+                                                    <Button
+                                                        size="compact-xs"
+                                                        variant="subtle"
+                                                        color="red"
+                                                        leftSection={<X size={12} />}
+                                                        onClick={() => {
+                                                            setStoreAllCategoryImageUrl('');
+                                                            setStoreAllCategoryImagePublicId('');
+                                                            setAllCategoryMode('icon');
+                                                        }}
+                                                    >
+                                                        Remover PNG
+                                                    </Button>
+                                                )}
+                                            </Group>
+                                        )}
+                                    </Stack>
                                 </Card>
 
                                 <Group justify="space-between" align="center">
@@ -1593,57 +1611,61 @@ function Storefront() {
                                     </Group>
                                 ) : categories.length === 0 ? (
                                     <Alert color="gray" variant="light">
-                                        Nenhuma categoria personalizada cadastrada ainda.
+                                        Nenhuma categoria personalizada cadastrada ainda. Crie sua primeira categoria com ícone do leque ou imagem PNG!
                                     </Alert>
                                 ) : (
                                     <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
-                                        {categories.map((cat) => (
-                                            <Card key={cat.id} withBorder radius="md" p="xs">
-                                                <Group justify="space-between" wrap="nowrap" gap="xs">
-                                                    <Group gap="xs" wrap="nowrap" style={{ minWidth: 0, flex: 1 }}>
-                                                        <Center style={{ width: 44, height: 44, flexShrink: 0 }}>
-                                                            {cat.imageUrl ? (
-                                                                <img
-                                                                    src={cat.imageUrl}
-                                                                    alt={cat.name}
-                                                                    style={{ width: 42, height: 42, objectFit: 'contain' }}
-                                                                />
-                                                            ) : (
-                                                                <Cake size={24} color="#b45309" />
-                                                            )}
-                                                        </Center>
-                                                        <Box style={{ minWidth: 0 }}>
-                                                            <Text fw={700} size="sm" truncate>
-                                                                {cat.name}
-                                                            </Text>
-                                                            <Text size="11px" c="dimmed">
-                                                                {cat.imageUrl ? 'Imagem própria' : 'Ícone padrão'}
-                                                            </Text>
-                                                        </Box>
+                                        {categories.map((cat) => {
+                                            const iconOpt = getCategoryIconByKey(cat.iconKey, 'tag');
+                                            const IconComp = iconOpt.icon;
+                                            return (
+                                                <Card key={cat.id} withBorder radius="md" p="xs">
+                                                    <Group justify="space-between" wrap="nowrap" gap="xs">
+                                                        <Group gap="xs" wrap="nowrap" style={{ minWidth: 0, flex: 1 }}>
+                                                            <Center style={{ width: 44, height: 44, flexShrink: 0 }}>
+                                                                {cat.imageUrl ? (
+                                                                    <img
+                                                                        src={cat.imageUrl}
+                                                                        alt={cat.name}
+                                                                        style={{ width: 42, height: 42, objectFit: 'contain' }}
+                                                                    />
+                                                                ) : (
+                                                                    <IconComp size={24} color={iconOpt.color} />
+                                                                )}
+                                                            </Center>
+                                                            <Box style={{ minWidth: 0 }}>
+                                                                <Text fw={700} size="sm" truncate>
+                                                                    {cat.name}
+                                                                </Text>
+                                                                <Text size="11px" c="dimmed">
+                                                                    {cat.imageUrl ? 'Imagem PNG' : `Ícone: ${iconOpt.label}`}
+                                                                </Text>
+                                                            </Box>
+                                                        </Group>
+                                                        <Group gap={4} wrap="nowrap">
+                                                            <ActionIcon
+                                                                variant="subtle"
+                                                                color="blue"
+                                                                size="sm"
+                                                                aria-label="Editar categoria"
+                                                                onClick={() => openEditCategory(cat)}
+                                                            >
+                                                                <Pencil size={14} />
+                                                            </ActionIcon>
+                                                            <ActionIcon
+                                                                variant="subtle"
+                                                                color="red"
+                                                                size="sm"
+                                                                aria-label="Remover categoria"
+                                                                onClick={() => setDeletingCategoryId(cat.id)}
+                                                            >
+                                                                <Trash2 size={14} />
+                                                            </ActionIcon>
+                                                        </Group>
                                                     </Group>
-                                                    <Group gap={4} wrap="nowrap">
-                                                        <ActionIcon
-                                                            variant="subtle"
-                                                            color="blue"
-                                                            size="sm"
-                                                            aria-label="Editar categoria"
-                                                            onClick={() => openEditCategory(cat)}
-                                                        >
-                                                            <Pencil size={14} />
-                                                        </ActionIcon>
-                                                        <ActionIcon
-                                                            variant="subtle"
-                                                            color="red"
-                                                            size="sm"
-                                                            aria-label="Remover categoria"
-                                                            onClick={() => setDeletingCategoryId(cat.id)}
-                                                        >
-                                                            <Trash2 size={14} />
-                                                        </ActionIcon>
-                                                    </Group>
-                                                </Group>
-                                            </Card>
-                                        ))}
+                                                </Card>
+                                            );
+                                        })}
                                     </SimpleGrid>
                                 )}
                             </Stack>
@@ -1988,71 +2010,15 @@ function Storefront() {
             </Modal>
 
             {/* Modal Criar / Editar Categoria */}
-            <Modal
+            <CategoryFormModal
                 opened={categoryModalOpen}
                 onClose={() => setCategoryModalOpen(false)}
-                title={editingCategory ? 'Editar Categoria' : 'Nova Categoria'}
-                centered
-                size="sm"
-            >
-                <form onSubmit={handleSaveCategory}>
-                    <Stack gap="sm">
-                        <TextInput
-                            label="Nome da Categoria"
-                            placeholder="Ex: Bolos de Festa"
-                            required
-                            maxLength={60}
-                            value={categoryName}
-                            onChange={(e) => setCategoryName(e.currentTarget.value)}
-                        />
-                        <FileInput
-                            label="Ícone/Imagem da Categoria (opcional)"
-                            description="Prefira PNG com fundo transparente."
-                            placeholder={categoryImageUrl ? 'Trocar imagem...' : 'Enviar imagem (PNG, JPG, WEBP)'}
-                            accept="image/png,image/jpeg,image/webp"
-                            leftSection={<Upload size={14} />}
-                            disabled={uploadingCategoryImage}
-                            value={null}
-                            onChange={handleCategoryImageUpload}
-                        />
-                        {uploadingCategoryImage && (
-                            <Group gap="xs">
-                                <Loader size="xs" />
-                                <Text size="xs" c="dimmed">Enviando imagem...</Text>
-                            </Group>
-                        )}
-                        {categoryImageUrl && !uploadingCategoryImage && (
-                            <Group gap="sm" align="center">
-                                <img
-                                    src={categoryImageUrl}
-                                    alt="Prévia da categoria"
-                                    style={{ width: 60, height: 60, objectFit: 'contain' }}
-                                />
-                                <Button
-                                    size="compact-xs"
-                                    color="red"
-                                    variant="subtle"
-                                    leftSection={<X size={12} />}
-                                    onClick={() => {
-                                        setCategoryImageUrl('');
-                                        setCategoryImagePublicId('');
-                                    }}
-                                >
-                                    Remover imagem
-                                </Button>
-                            </Group>
-                        )}
-                        <Group justify="flex-end" mt="sm">
-                            <Button variant="default" onClick={() => setCategoryModalOpen(false)} disabled={savingCategory}>
-                                Cancelar
-                            </Button>
-                            <Button type="submit" color="emerald" loading={savingCategory} disabled={uploadingCategoryImage}>
-                                Salvar
-                            </Button>
-                        </Group>
-                    </Stack>
-                </form>
-            </Modal>
+                editingCategory={editingCategory}
+                nextSortOrder={categories.length}
+                onSaved={() => {
+                    loadCategories();
+                }}
+            />
 
             {/* Modal Criar / Editar Campo da Sacola */}
             <Modal
