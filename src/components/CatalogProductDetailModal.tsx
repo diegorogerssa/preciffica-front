@@ -23,6 +23,7 @@ import {
     Flame,
     Heart,
     MessageCircle,
+    MessageCircleQuestion,
     Minus,
     Package,
     Plus,
@@ -47,8 +48,10 @@ interface CatalogProductDetailModalProps {
     isBestSeller: boolean;
     showBestSellerBadge: boolean;
     showWeightAndYield: boolean;
+    showProductQuestionButton?: boolean;
     onAddToBag: (item: PublicCatalogItem, qty: number) => void;
     onOrderWhatsApp: (item: PublicCatalogItem, qty: number) => void;
+    onAskQuestionWhatsApp?: (item: PublicCatalogItem) => void;
 }
 
 function getGallery(item: PublicCatalogItem): string[] {
@@ -125,8 +128,10 @@ function CatalogProductDetailContent({
     isBestSeller,
     showBestSellerBadge,
     showWeightAndYield,
+    showProductQuestionButton,
     onAddToBag,
     onOrderWhatsApp,
+    onAskQuestionWhatsApp,
     lightboxOpen,
     setLightboxOpen,
 }: Omit<CatalogProductDetailModalProps, 'item'> & {
@@ -682,6 +687,20 @@ function CatalogProductDetailContent({
                                         >
                                             Adicionar à sacola
                                         </Button>
+
+                                        {whatsappPhone && showProductQuestionButton && onAskQuestionWhatsApp && (
+                                            <Button
+                                                fullWidth
+                                                radius="xl"
+                                                size="sm"
+                                                variant="light"
+                                                color="emerald"
+                                                leftSection={<MessageCircleQuestion size={16} />}
+                                                onClick={() => onAskQuestionWhatsApp(item)}
+                                            >
+                                                Tirar dúvida no WhatsApp
+                                            </Button>
+                                        )}
                                     </Stack>
                                 </Stack>
 

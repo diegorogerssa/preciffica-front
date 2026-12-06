@@ -8,17 +8,15 @@ import {
     Loader,
     Modal,
     SegmentedControl,
-    SimpleGrid,
     Stack,
     Switch,
     Text,
     TextInput,
-    UnstyledButton,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { Search, Upload, X } from 'lucide-react';
+import { Upload, X } from 'lucide-react';
 import { api, type StoreCategory } from '../services/api';
-import { CATEGORY_ICONS } from '../constants/categoryIcons';
+import { CategoryIconPicker } from './CategoryIconPicker';
 import { removeLightBackgroundFromPng } from '../utils/pngBackground';
 
 interface CategoryFormModalProps {
@@ -39,7 +37,6 @@ export function CategoryFormModal({
     const [name, setName] = useState('');
     const [visualMode, setVisualMode] = useState<'icon' | 'image'>('icon');
     const [iconKey, setIconKey] = useState<string>('tag');
-    const [iconSearch, setIconSearch] = useState('');
     const [imageUrl, setImageUrl] = useState('');
     const [imagePublicId, setImagePublicId] = useState('');
     const [removeWhiteBg, setRemoveWhiteBg] = useState(true);
@@ -61,14 +58,8 @@ export function CategoryFormModal({
             setImageUrl('');
             setImagePublicId('');
         }
-        setIconSearch('');
         setRemoveWhiteBg(true);
     }, [opened, editingCategory]);
-
-    const filteredIcons = CATEGORY_ICONS.filter((opt) =>
-        opt.label.toLowerCase().includes(iconSearch.trim().toLowerCase()) ||
-        opt.key.toLowerCase().includes(iconSearch.trim().toLowerCase())
-    );
 
     const handleImageUpload = async (file: File | null) => {
         if (!file) return;
@@ -187,56 +178,7 @@ export function CategoryFormModal({
                     </Box>
 
                     {visualMode === 'icon' ? (
-                        <Stack gap="xs">
-                            <TextInput
-                                size="xs"
-                                placeholder="Buscar ícone (ex: bolo, doce, café, kit...)"
-                                leftSection={<Search size={13} />}
-                                value={iconSearch}
-                                onChange={(e) => setIconSearch(e.currentTarget.value)}
-                            />
-                            <Box
-                                p="xs"
-                                style={{
-                                    borderRadius: 10,
-                                    border: '1px solid #e2e8f0',
-                                    backgroundColor: '#f8fafc',
-                                    maxHeight: 220,
-                                    overflowY: 'auto',
-                                }}
-                            >
-                                <SimpleGrid cols={{ base: 4, sm: 5 }} spacing={6}>
-                                    {filteredIcons.map((opt) => {
-                                        const IconComp = opt.icon;
-                                        const selected = iconKey === opt.key;
-                                        return (
-                                            <UnstyledButton
-                                                key={opt.key}
-                                                type="button"
-                                                onClick={() => setIconKey(opt.key)}
-                                                style={{
-                                                    padding: '8px 4px',
-                                                    borderRadius: 10,
-                                                    border: selected
-                                                        ? '2px solid #059669'
-                                                        : '1px solid transparent',
-                                                    backgroundColor: selected ? '#ecfdf5' : '#ffffff',
-                                                    display: 'flex',
-                                                    flexDirection: 'column',
-                                                    alignItems: 'center',
-                                                    gap: 4,
-                                                }}
-                                            >
-                                                <IconComp size={22} color={opt.color} strokeWidth={1.9} />
-                                                <Text size="10px" fw={selected ? 700 : 500} ta="center" lineClamp={1}>
-                                                    {opt.label}
-                                                </Text>
-                                            </UnstyledButton>
-                                        );
-                                    })}
-                                </SimpleGrid>
-                            </Box>
-                        </Stack>
+                        <CategoryIconPicker value={iconKey} onChange={setIconKey} />
                     ) : (
                         <Stack gap="xs">
                             <Switch

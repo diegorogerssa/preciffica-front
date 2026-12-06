@@ -77,6 +77,7 @@ function Recipes() {
     const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
     const [deleteRecipeId, setDeleteRecipeId] = useState<number | null>(null);
     const [deleting, setDeleting] = useState(false);
+    const [togglingVisibilityIds, setTogglingVisibilityIds] = useState<number[]>([]);
 
     // Recipe form state (number | string so user can freely clear any field)
     const [name, setName] = useState('');
@@ -554,6 +555,51 @@ function Recipes() {
             notifications.show({ title: 'Erro', message: 'Erro ao excluir receita.', color: 'red' });
         } finally {
             setDeleting(false);
+        }
+    };
+
+    const handleToggleCatalogVisibility = async (recipe: Recipe) => {
+        if (togglingVisibilityIds.includes(recipe.id)) return;
+        const previousShow = recipe.showInCatalog !== false;
+        const nextShow = !previousShow;
+
+        setTogglingVisibilityIds((prev) => [...prev, recipe.id]);
+        setRecipes((prev) =>
+            prev.map((r) => (r.id === recipe.id ? { ...r, showInCatalog: nextShow } : r))
+        );
+        setSelectedRecipe((prev) =>
+            prev && prev.id === recipe.id ? { ...prev, showInCatalog: nextShow } : prev
+        );
+
+        try {
+            const res = await api.updateRecipeCatalogVisibility(recipe.id, nextShow);
+            if (!res.isSuccess) {
+                throw new Error(res.message || 'Não foi possível alterar a visibilidade na vitrine.');
+            }
+            notifications.show({
+                title: nextShow ? 'Exibida na vitrine' : 'Ocultada da vitrine',
+                message: nextShow
+                    ? `"${recipe.name}" agora aparece na sua vitrine online.`
+                    : `"${recipe.name}" foi ocultada da sua vitrine online.`,
+                color: nextShow ? 'emerald' : 'gray',
+            });
+        } catch (err) {
+            setRecipes((prev) =>
+                prev.map((r) => (r.id === recipe.id ? { ...r, showInCatalog: previousShow } : r))
+            );
+            setSelectedRecipe((prev) =>
+                prev && prev.id === recipe.id ? { ...prev, showInCatalog: previousShow } : prev
+            );
+            notifications.show({
+                title: 'Erro',
+                message:
+                    err instanceof Error
+                        ? err.message
+                        : 'Não foi possível atualizar a visibilidade na vitrine.',
+                color: 'red',
+            });
+        } finally {
+            setTogglingVisibilityIds((prev) => prev.filter((id) => id !== recipe.id));
         }
     };
 
@@ -1774,27 +1820,52 @@ function Recipes() {
                                         }
                                         topLeftSlot={
                                             <Group gap={4} wrap="nowrap">
-                                                <Badge
-                                                    size="xs"
-                                                    radius="xl"
-                                                    leftSection={
-                                                        recipe.showInCatalog !== false ? (
-                                                            <Eye size={10} />
-                                                        ) : (
-                                                            <EyeOff size={10} />
-                                                        )
+                                                <Tooltip
+                                                    label={
+                                                        recipe.showInCatalog !== false
+                                                            ? 'Clique para ocultar da vitrine'
+                                                            : 'Clique para exibir na vitrine'
                                                     }
-                                                    style={{
-                                                        backgroundColor:
-                                                            recipe.showInCatalog !== false
-                                                                ? 'rgba(5, 150, 105, 0.9)'
-                                                                : 'rgba(15, 23, 42, 0.72)',
-                                                        color: '#ffffff',
-                                                        backdropFilter: 'blur(4px)',
-                                                    }}
                                                 >
-                                                    {recipe.showInCatalog !== false ? 'Vitrine' : 'Oculta'}
-                                                </Badge>
+                                                    <Badge
+                                                        component="button"
+                                                        type="button"
+                                                        size="xs"
+                                                        radius="xl"
+                                                        leftSection={
+                                                            togglingVisibilityIds.includes(recipe.id) ? (
+                                                                <Loader size={10} color="white" />
+                                                            ) : recipe.showInCatalog !== false ? (
+                                                                <Eye size={10} />
+                                                            ) : (
+                                                                <EyeOff size={10} />
+                                                            )
+                                                        }
+                                                        aria-label={
+                                                            recipe.showInCatalog !== false
+                                                                ? `Ocultar ${recipe.name} da vitrine`
+                                                                : `Exibir ${recipe.name} na vitrine`
+                                                        }
+                                                        onClick={(e: React.MouseEvent) => {
+                                                            e.stopPropagation();
+                                                            handleToggleCatalogVisibility(recipe);
+                                                        }}
+                                                        style={{
+                                                            border: 'none',
+                                                            cursor: togglingVisibilityIds.includes(recipe.id)
+                                                                ? 'wait'
+                                                                : 'pointer',
+                                                            backgroundColor:
+                                                                recipe.showInCatalog !== false
+                                                                    ? 'rgba(5, 150, 105, 0.92)'
+                                                                    : 'rgba(15, 23, 42, 0.74)',
+                                                            color: '#ffffff',
+                                                            backdropFilter: 'blur(4px)',
+                                                        }}
+                                                    >
+                                                        {recipe.showInCatalog !== false ? 'Vitrine' : 'Oculta'}
+                                                    </Badge>
+                                                </Tooltip>
                                                 {recipe.isFeatured && (
                                                     <Badge
                                                         size="xs"
@@ -2089,6 +2160,38 @@ function Recipes() {
                                     </Button>
                                 </Group>
                             </Group>
+
+                            <Box
+                                p="xs"
+                                px="sm"
+                                style={{
+                                    borderRadius: 12,
+                                    border: '1px solid #e2e8f0',
+                                    backgroundColor:
+                                        selectedRecipe.showInCatalog !== false ? '#ecfdf5' : '#f8fafc',
+                                }}
+                            >
+                                <Group justify="space-between" align="center" wrap="nowrap" gap="sm">
+                                    <Box style={{ minWidth: 0 }}>
+                                        <Text size="sm" fw={700} c="#0f172a">
+                                            Exibir na Vitrine
+                                        </Text>
+                                        <Text size="xs" c="dimmed">
+                                            {selectedRecipe.showInCatalog !== false
+                                                ? 'Visível para seus clientes no cardápio digital.'
+                                                : 'Oculta da vitrine pública (apenas uso interno).'}
+                                        </Text>
+                                    </Box>
+                                    <Switch
+                                        color="emerald"
+                                        size="md"
+                                        checked={selectedRecipe.showInCatalog !== false}
+                                        disabled={togglingVisibilityIds.includes(selectedRecipe.id)}
+                                        aria-label="Exibir na Vitrine"
+                                        onChange={() => handleToggleCatalogVisibility(selectedRecipe)}
+                                    />
+                                </Group>
+                            </Box>
 
                             {!settings.autoRecalculateRecipeCost && selectedRecipe.hasOutdatedIngredientCost && (
                                 <Alert color="yellow" icon={<AlertTriangle size={16} />} title="Preço de insumo atualizado">
