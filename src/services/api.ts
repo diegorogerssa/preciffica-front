@@ -143,6 +143,131 @@ export interface UploadedImageResult {
     publicId: string;
 }
 
+export interface SpreadsheetCell {
+    address: string;
+    row: number;
+    column: number;
+    columnLetter: string;
+    textValue?: string | null;
+    numericValue?: number | null;
+    formattedValue: string;
+    isPercentage: boolean;
+}
+
+export interface SpreadsheetRow {
+    rowNumber: number;
+    cells: SpreadsheetCell[];
+}
+
+export interface SpreadsheetSheet {
+    name: string;
+    rowCount: number;
+    columnCount: number;
+    rows: SpreadsheetRow[];
+}
+
+export interface SpreadsheetProductsMapping {
+    sheetName: string;
+    startRow: number;
+    nameColumn?: string | null;
+    packageQuantityColumn?: string | null;
+    priceColumn?: string | null;
+    unitColumn?: string | null;
+    supplierColumn?: string | null;
+}
+
+export interface SpreadsheetRecipesMapping {
+    sheetNames: string[];
+    templateSheetName?: string | null;
+    nameCell?: string | null;
+    useSheetNameAsRecipeName: boolean;
+    ingredientsStartRow: number;
+    ingredientsEndRow?: number | null;
+    ingredientNameColumn?: string | null;
+    ingredientQuantityColumn?: string | null;
+    fixedCostsCell?: string | null;
+    profitCell?: string | null;
+    yieldCell?: string | null;
+    cardFeeCell?: string | null;
+    platformFeeCell?: string | null;
+    descriptionCell?: string | null;
+    categoryCell?: string | null;
+}
+
+export interface SpreadsheetGlobalSettingsMapping {
+    sourceSheetName?: string | null;
+    companyProfitCell?: string | null;
+    salaryProfitCell?: string | null;
+    companyProfitPercentage?: number | null;
+    salaryProfitPercentage?: number | null;
+}
+
+export interface SpreadsheetInspectResult {
+    fileName: string;
+    detectedTemplate: 'planilha-2025' | 'preciffica-template' | 'custom' | string;
+    detectedTemplateLabel: string;
+    sheets: SpreadsheetSheet[];
+    suggestedMapping: {
+        products?: SpreadsheetProductsMapping | null;
+        recipes?: SpreadsheetRecipesMapping | null;
+        globalSettings?: SpreadsheetGlobalSettingsMapping | null;
+    };
+}
+
+export interface ImportProductItem {
+    name: string;
+    packageQuantity: number;
+    price: number;
+    unit: string;
+    supplier?: string | null;
+}
+
+export interface ImportRecipeIngredient {
+    productName: string;
+    quantityUsed: number;
+}
+
+export interface ImportRecipeItem {
+    name: string;
+    description?: string | null;
+    category?: string | null;
+    yield: number;
+    fixedCostsPercentage: number;
+    variableCostsPercentage: number;
+    profitPercentage: number;
+    cardFeePercentage: number;
+    platformFeePercentage: number;
+    showInCatalog: boolean;
+    ingredients: ImportRecipeIngredient[];
+}
+
+export interface ImportGlobalSettings {
+    companyProfitPercentage: number;
+    salaryProfitPercentage: number;
+    defaultProfitPercentage?: number | null;
+    defaultYield?: number | null;
+    defaultCardFeePercentage?: number | null;
+    defaultPlatformFeePercentage?: number | null;
+}
+
+export interface ConfirmSpreadsheetImportRequest {
+    duplicateProductStrategy: 'skip' | 'updatePrice';
+    duplicateRecipeStrategy: 'skip' | 'createCopy';
+    products: ImportProductItem[];
+    recipes: ImportRecipeItem[];
+    globalSettings?: ImportGlobalSettings | null;
+}
+
+export interface ConfirmSpreadsheetImportResult {
+    productsCreated: number;
+    productsUpdated: number;
+    productsSkipped: number;
+    recipesCreated: number;
+    recipesSkipped: number;
+    globalSettingsUpdated: boolean;
+    warnings: string[];
+}
+
 export interface DashboardMetrics {
     totalRevenue: number;
     netProfit: number;
@@ -764,6 +889,78 @@ class ApiService {
             method: 'PUT',
             body: JSON.stringify(data),
         });
+    }
+
+    // Spreadsheet Import
+    async inspectSpreadsheet(file: File, allowRetry = true): Promise<ApiResponse<SpreadsheetInspectResult>> {
+        const formData = new FormData();
+        formData.append('file', file);
+
+        const token = getStoredAccessToken();
+        const headers: Record<string, string> = {};
+        if (token) {
+            headers['Authorization'] = `Bearer ${token}`;
+        }
+
+        const response = await fetch(`${API_BASE_URL}/import/spreadsheet/inspect`, {
+            method: 'POST',
+            headers,
+            body: formData,
+        });
+
+        if (response.status === 401 && allowRetry) {
+            const refreshed = await this.tryRefreshSession();
+            if (refreshed) {
+                return this.inspectSpreadsheet(file, false);
+            }
+        }
+
+        const payload = await response.json().catch(() => null);
+        if (!response.ok || (payload && payload.isSuccess === false)) {
+            throw new Error(payload?.message || `HTTP error! status: ${response.status}`);
+        }
+        return payload;
+    }
+
+    async confirmSpreadsheetImport(payload: ConfirmSpreadsheetImportRequest) {
+        return this.request<ConfirmSpreadsheetImportResult>('/import/spreadsheet/confirm', {
+            method: 'POST',
+            body: JSON.stringify(payload),
+        });
+    }
+
+    async downloadSpreadsheetTemplate(allowRetry = true): Promise<void> {
+        const token = getStoredAccessToken();
+        const headers: Record<string, string> = {};
+        if (token) {
+            headers['Authorization'] = `Bearer ${token}`;
+        }
+
+        const response = await fetch(`${API_BASE_URL}/import/spreadsheet/template`, {
+            method: 'GET',
+            headers,
+        });
+
+        if (response.status === 401 && allowRetry) {
+            const refreshed = await this.tryRefreshSession();
+            if (refreshed) {
+                return this.downloadSpreadsheetTemplate(false);
+            }
+        }
+
+        if (!response.ok) {
+            throw new Error(`Erro ao baixar planilha modelo (HTTP ${response.status}).`);
+        }
+
+        const blob = await response.blob();
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'modelo-preciffica.xlsx';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.URL.revokeObjectURL(url);
     }
 }
 

@@ -6,7 +6,7 @@ import {
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import {
-    Save, TrendingUp, AlertTriangle, RefreshCw, Sliders, Store, ArrowRight
+    Save, TrendingUp, AlertTriangle, RefreshCw, Sliders, Store, ArrowRight, FileSpreadsheet, Download
 } from 'lucide-react';
 import { api } from '../services/api';
 import { toNumeric, DECIMAL_SEPARATORS } from '../utils/format';
@@ -33,6 +33,7 @@ function Settings() {
     const [companyProfit, setCompanyProfit] = useState<number | string>(10);
     const [salaryProfit, setSalaryProfit] = useState<number | string>(90);
     const [autoRecalc, setAutoRecalc] = useState(false);
+    const [downloadingTemplate, setDownloadingTemplate] = useState(false);
 
     useEffect(() => {
         loadSettings();
@@ -132,6 +133,26 @@ function Settings() {
             notifications.show({ title: 'Erro', message: 'Erro ao salvar configurações.', color: 'red' });
         } finally {
             setSaving(false);
+        }
+    };
+
+    const handleDownloadTemplate = async () => {
+        setDownloadingTemplate(true);
+        try {
+            await api.downloadSpreadsheetTemplate();
+            notifications.show({
+                title: 'Modelo baixado',
+                message: 'Planilha modelo-preciffica.xlsx salva com sucesso.',
+                color: 'emerald',
+            });
+        } catch (err) {
+            notifications.show({
+                title: 'Erro ao baixar',
+                message: err instanceof Error ? err.message : 'Não foi possível baixar a planilha modelo.',
+                color: 'red',
+            });
+        } finally {
+            setDownloadingTemplate(false);
         }
     };
 
@@ -350,6 +371,41 @@ function Settings() {
                     >
                         Ir para Vitrine
                     </Button>
+                </Group>
+            </Card>
+
+            {/* BLOCO 3: Migração de Planilha (.xlsx) */}
+            <Card withBorder radius="md" p="md" bg="#f0fdf4">
+                <Group justify="space-between" align="center" wrap="wrap" gap="sm">
+                    <Group gap="xs" wrap="nowrap">
+                        <FileSpreadsheet size={20} color="#059669" />
+                        <Box>
+                            <Text fw={700} size="sm">Migrar de Planilha (.xlsx)</Text>
+                            <Text size="xs" c="dimmed">
+                                Importe seus insumos, fichas técnicas e taxas de uma planilha Excel (inclusive a Planilha 2025) ou baixe nosso modelo pronto.
+                            </Text>
+                        </Box>
+                    </Group>
+                    <Group gap="xs" wrap="wrap">
+                        <Button
+                            size="xs"
+                            variant="default"
+                            leftSection={<Download size={14} />}
+                            loading={downloadingTemplate}
+                            onClick={handleDownloadTemplate}
+                        >
+                            Baixar Planilha Modelo
+                        </Button>
+                        <Button
+                            component={Link}
+                            to="/import"
+                            size="xs"
+                            color="emerald"
+                            rightSection={<ArrowRight size={14} />}
+                        >
+                            Importar Planilha (.xlsx)
+                        </Button>
+                    </Group>
                 </Group>
             </Card>
 
