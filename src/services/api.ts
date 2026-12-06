@@ -17,16 +17,27 @@ export interface AuthUser {
     storeName?: string | null;
     storeBio?: string | null;
     storeWhatsApp?: string | null;
+    storeLogoUrl?: string | null;
+    storeLogoPublicId?: string | null;
+    storeBannerTitle?: string | null;
+    storeBannerSubtitle?: string | null;
+    storeBannerImageUrl?: string | null;
+    storeBannerImagePublicId?: string | null;
+    storePromoTitle?: string | null;
+    storePromoSubtitle?: string | null;
 }
 
 export interface PublicCatalogItem {
     id: number;
     name: string;
     description?: string | null;
+    category?: string | null;
+    isFeatured?: boolean;
     finalWeight: number;
     yield: number;
     finalPrice: number;
     imageUrl?: string | null;
+    imageUrls?: string[];
 }
 
 export interface PublicCatalog {
@@ -35,6 +46,14 @@ export interface PublicCatalog {
     storeBio?: string | null;
     storeWhatsApp?: string | null;
     avatarUrl?: string | null;
+    storeLogoUrl?: string | null;
+    storeBannerTitle?: string | null;
+    storeBannerSubtitle?: string | null;
+    storeBannerImageUrl?: string | null;
+    storePromoTitle?: string | null;
+    storePromoSubtitle?: string | null;
+    categories?: string[];
+    featuredItemIds?: number[];
     items: PublicCatalogItem[];
 }
 
@@ -87,12 +106,21 @@ export interface RecipeIngredient {
     cost?: number;
 }
 
+export interface RecipeImage {
+    id?: number;
+    url: string;
+    publicId?: string;
+    sortOrder?: number;
+}
+
 export interface Recipe {
     id: number;
     name: string;
     cost: number;
     finalWeight?: number;
     description?: string | null;
+    category?: string | null;
+    isFeatured?: boolean;
     margin?: number;
     fixedCostsPercentage?: number;
     variableCostsPercentage?: number;
@@ -109,6 +137,7 @@ export interface Recipe {
     currentIngredientsCost?: number;
     hasOutdatedIngredientCost?: boolean;
     ingredients?: RecipeIngredient[];
+    images?: RecipeImage[];
 }
 
 export interface GlobalSettings {
@@ -350,11 +379,23 @@ class ApiService {
         storeName?: string | null;
         storeBio?: string | null;
         storeWhatsApp?: string | null;
+        storeLogoUrl?: string | null;
+        storeLogoPublicId?: string | null;
+        storeBannerTitle?: string | null;
+        storeBannerSubtitle?: string | null;
+        storeBannerImageUrl?: string | null;
+        storeBannerImagePublicId?: string | null;
+        storePromoTitle?: string | null;
+        storePromoSubtitle?: string | null;
     }) {
         return this.request<AuthUser>('/auth/store-profile', {
             method: 'PUT',
             body: JSON.stringify(data),
         });
+    }
+
+    async uploadStoreImage(file: File): Promise<ApiResponse<UploadedImageResult>> {
+        return this.uploadFile('/auth/store-image', file);
     }
 
     async getPublicCatalog(username: string) {
@@ -497,7 +538,11 @@ class ApiService {
         });
     }
 
-    async uploadRecipeImage(file: File, allowRetry = true): Promise<ApiResponse<UploadedImageResult>> {
+    private async uploadFile(
+        endpoint: string,
+        file: File,
+        allowRetry = true
+    ): Promise<ApiResponse<UploadedImageResult>> {
         const formData = new FormData();
         formData.append('file', file);
 
@@ -507,7 +552,7 @@ class ApiService {
             headers['Authorization'] = `Bearer ${token}`;
         }
 
-        const response = await fetch(`${API_BASE_URL}/recipes/upload-image`, {
+        const response = await fetch(`${API_BASE_URL}${endpoint}`, {
             method: 'POST',
             headers,
             body: formData,
@@ -516,7 +561,7 @@ class ApiService {
         if (response.status === 401 && allowRetry) {
             const refreshed = await this.tryRefreshSession();
             if (refreshed) {
-                return this.uploadRecipeImage(file, false);
+                return this.uploadFile(endpoint, file, false);
             }
         }
 
@@ -525,6 +570,10 @@ class ApiService {
             throw new Error(payload?.message || `HTTP error! status: ${response.status}`);
         }
         return payload;
+    }
+
+    async uploadRecipeImage(file: File): Promise<ApiResponse<UploadedImageResult>> {
+        return this.uploadFile('/recipes/upload-image', file);
     }
 
     // Clients
