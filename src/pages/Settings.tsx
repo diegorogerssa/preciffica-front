@@ -1,12 +1,12 @@
 import { useState, useEffect } from 'react';
 import {
     Card, NumberInput, Button, Group, Stack, Text, Title, Box, SimpleGrid,
-    Alert, Badge, Loader, Switch, TextInput, Textarea
+    Alert, Badge, Loader, Switch, TextInput, Textarea, Divider, FileInput, Image, ActionIcon
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import {
     Save, TrendingUp, AlertTriangle, RefreshCw, Sliders, Store,
-    Copy, ExternalLink, Check, Sparkles
+    Copy, ExternalLink, Check, Sparkles, Upload, X
 } from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../contexts/authContextDef';
@@ -41,6 +41,16 @@ function Settings() {
     const [storeName, setStoreName] = useState(user?.storeName || '');
     const [storeBio, setStoreBio] = useState(user?.storeBio || '');
     const [storeWhatsApp, setStoreWhatsApp] = useState(user?.storeWhatsApp || '');
+    const [storeLogoUrl, setStoreLogoUrl] = useState(user?.storeLogoUrl || '');
+    const [storeLogoPublicId, setStoreLogoPublicId] = useState(user?.storeLogoPublicId || '');
+    const [storeBannerTitle, setStoreBannerTitle] = useState(user?.storeBannerTitle || '');
+    const [storeBannerSubtitle, setStoreBannerSubtitle] = useState(user?.storeBannerSubtitle || '');
+    const [storeBannerImageUrl, setStoreBannerImageUrl] = useState(user?.storeBannerImageUrl || '');
+    const [storeBannerImagePublicId, setStoreBannerImagePublicId] = useState(user?.storeBannerImagePublicId || '');
+    const [storePromoTitle, setStorePromoTitle] = useState(user?.storePromoTitle || '');
+    const [storePromoSubtitle, setStorePromoSubtitle] = useState(user?.storePromoSubtitle || '');
+    const [uploadingLogo, setUploadingLogo] = useState(false);
+    const [uploadingBanner, setUploadingBanner] = useState(false);
     const [savingStore, setSavingStore] = useState(false);
     const [copiedLink, setCopiedLink] = useState(false);
 
@@ -50,6 +60,14 @@ function Settings() {
             setStoreName(user.storeName || '');
             setStoreBio(user.storeBio || '');
             setStoreWhatsApp(user.storeWhatsApp || '');
+            setStoreLogoUrl(user.storeLogoUrl || '');
+            setStoreLogoPublicId(user.storeLogoPublicId || '');
+            setStoreBannerTitle(user.storeBannerTitle || '');
+            setStoreBannerSubtitle(user.storeBannerSubtitle || '');
+            setStoreBannerImageUrl(user.storeBannerImageUrl || '');
+            setStoreBannerImagePublicId(user.storeBannerImagePublicId || '');
+            setStorePromoTitle(user.storePromoTitle || '');
+            setStorePromoSubtitle(user.storePromoSubtitle || '');
         }
     }, [user]);
 
@@ -156,6 +174,40 @@ function Settings() {
         }
     };
 
+    const handleStoreAssetUpload = async (
+        file: File | null,
+        target: 'logo' | 'banner'
+    ) => {
+        if (!file) return;
+        const setUploading = target === 'logo' ? setUploadingLogo : setUploadingBanner;
+        setUploading(true);
+        try {
+            const res = await api.uploadStoreImage(file);
+            if (res.isSuccess && res.data) {
+                if (target === 'logo') {
+                    setStoreLogoUrl(res.data.url);
+                    setStoreLogoPublicId(res.data.publicId || '');
+                } else {
+                    setStoreBannerImageUrl(res.data.url);
+                    setStoreBannerImagePublicId(res.data.publicId || '');
+                }
+                notifications.show({
+                    title: 'Imagem carregada',
+                    message: 'Clique em "Salvar Vitrine Online" para aplicar as alterações.',
+                    color: 'emerald',
+                });
+            }
+        } catch (err) {
+            notifications.show({
+                title: 'Erro no upload',
+                message: err instanceof Error ? err.message : 'Não foi possível enviar a imagem.',
+                color: 'red',
+            });
+        } finally {
+            setUploading(false);
+        }
+    };
+
     const handleSaveStoreProfile = async () => {
         if (catalogEnabled && user?.emailVerified === false) {
             notifications.show({
@@ -172,6 +224,14 @@ function Settings() {
                 storeName: storeName.trim() || null,
                 storeBio: storeBio.trim() || null,
                 storeWhatsApp: storeWhatsApp.trim() || null,
+                storeLogoUrl: storeLogoUrl.trim() || null,
+                storeLogoPublicId: storeLogoPublicId.trim() || null,
+                storeBannerTitle: storeBannerTitle.trim() || null,
+                storeBannerSubtitle: storeBannerSubtitle.trim() || null,
+                storeBannerImageUrl: storeBannerImageUrl.trim() || null,
+                storeBannerImagePublicId: storeBannerImagePublicId.trim() || null,
+                storePromoTitle: storePromoTitle.trim() || null,
+                storePromoSubtitle: storePromoSubtitle.trim() || null,
             });
             if (res.isSuccess && res.data) {
                 updateUserState(res.data);
@@ -471,6 +531,113 @@ function Settings() {
                         onChange={(e) => setStoreBio(e.currentTarget.value)}
                     />
 
+                    <Divider label="Personalização Visual (opcional)" labelPosition="left" />
+
+                    <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
+                        <Stack gap="xs">
+                            <FileInput
+                                label="Logo da Loja"
+                                placeholder={storeLogoUrl ? 'Trocar logo...' : 'Enviar logo (JPG, PNG, WEBP)'}
+                                accept="image/png,image/jpeg,image/webp"
+                                leftSection={<Upload size={14} />}
+                                disabled={uploadingLogo}
+                                value={null}
+                                onChange={(file) => handleStoreAssetUpload(file, 'logo')}
+                            />
+                            {uploadingLogo && (
+                                <Group gap="xs">
+                                    <Loader size="xs" />
+                                    <Text size="xs" c="dimmed">Enviando logo...</Text>
+                                </Group>
+                            )}
+                            {storeLogoUrl && !uploadingLogo && (
+                                <Group gap="sm" align="center">
+                                    <Image src={storeLogoUrl} alt="Logo da loja" w={56} h={56} radius="md" fit="cover" />
+                                    <ActionIcon
+                                        variant="light"
+                                        color="red"
+                                        size="sm"
+                                        aria-label="Remover logo"
+                                        onClick={() => {
+                                            setStoreLogoUrl('');
+                                            setStoreLogoPublicId('');
+                                        }}
+                                    >
+                                        <X size={14} />
+                                    </ActionIcon>
+                                </Group>
+                            )}
+                        </Stack>
+
+                        <Stack gap="xs">
+                            <FileInput
+                                label="Imagem do Banner Principal (Hero)"
+                                description="Se vazio, usa automaticamente a foto do item em destaque."
+                                placeholder={storeBannerImageUrl ? 'Trocar imagem do banner...' : 'Enviar foto destaque'}
+                                accept="image/png,image/jpeg,image/webp"
+                                leftSection={<Upload size={14} />}
+                                disabled={uploadingBanner}
+                                value={null}
+                                onChange={(file) => handleStoreAssetUpload(file, 'banner')}
+                            />
+                            {uploadingBanner && (
+                                <Group gap="xs">
+                                    <Loader size="xs" />
+                                    <Text size="xs" c="dimmed">Enviando imagem do banner...</Text>
+                                </Group>
+                            )}
+                            {storeBannerImageUrl && !uploadingBanner && (
+                                <Group gap="sm" align="center">
+                                    <Image src={storeBannerImageUrl} alt="Banner da loja" w={96} h={56} radius="md" fit="cover" />
+                                    <ActionIcon
+                                        variant="light"
+                                        color="red"
+                                        size="sm"
+                                        aria-label="Remover imagem do banner"
+                                        onClick={() => {
+                                            setStoreBannerImageUrl('');
+                                            setStoreBannerImagePublicId('');
+                                        }}
+                                    >
+                                        <X size={14} />
+                                    </ActionIcon>
+                                </Group>
+                            )}
+                        </Stack>
+                    </SimpleGrid>
+
+                    <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
+                        <TextInput
+                            label="Título do Banner Principal"
+                            placeholder="Ex: A Vida é Mais Doce"
+                            description="Opcional — se vazio, usa um título acolhedor padrão."
+                            value={storeBannerTitle}
+                            onChange={(e) => setStoreBannerTitle(e.currentTarget.value)}
+                        />
+                        <TextInput
+                            label="Subtítulo do Banner Principal"
+                            placeholder="Ex: Bolos & Doces artesanais"
+                            value={storeBannerSubtitle}
+                            onChange={(e) => setStoreBannerSubtitle(e.currentTarget.value)}
+                        />
+                    </SimpleGrid>
+
+                    <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
+                        <TextInput
+                            label="Título da Faixa de Oferta Especial"
+                            placeholder="Ex: Ganhe 15% OFF em doces"
+                            description="Opcional — a faixa amarela só aparece na vitrine se este campo for preenchido."
+                            value={storePromoTitle}
+                            onChange={(e) => setStorePromoTitle(e.currentTarget.value)}
+                        />
+                        <TextInput
+                            label="Subtítulo / Detalhe da Oferta"
+                            placeholder="Ex: Válido para encomendas esta semana"
+                            value={storePromoSubtitle}
+                            onChange={(e) => setStorePromoSubtitle(e.currentTarget.value)}
+                        />
+                    </SimpleGrid>
+
                     {user && (
                         <Box
                             p="sm"
@@ -521,6 +688,7 @@ function Settings() {
                             variant="filled"
                             leftSection={<Sparkles size={16} />}
                             loading={savingStore}
+                            disabled={uploadingLogo || uploadingBanner}
                             onClick={handleSaveStoreProfile}
                         >
                             Salvar Vitrine Online
