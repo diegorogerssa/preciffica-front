@@ -24,6 +24,16 @@ export interface StoreCheckoutField {
     options: string[];
 }
 
+export type StoreBannerMode = 'custom' | 'recipe' | 'featured-carousel';
+
+export interface StoreCustomColors {
+    pageBg: string;
+    cardBg: string;
+    primary: string;
+    accent: string;
+    text: string;
+}
+
 export interface StoreCategory {
     id: number;
     name: string;
@@ -57,8 +67,17 @@ export interface AuthUser {
     storePromoTitle?: string | null;
     storePromoSubtitle?: string | null;
     storeTheme?: string | null;
+    storeCustomColors?: StoreCustomColors | null;
+    storeAllCategoryImageUrl?: string | null;
+    storeAllCategoryImagePublicId?: string | null;
+    storeAnnouncementBar?: string | null;
+    storeBannerMode?: StoreBannerMode | null;
+    storeBannerRecipeId?: number | null;
     showBanner?: boolean;
     showFeaturedSection?: boolean;
+    showBestSellerBadge?: boolean;
+    showWeightAndYield?: boolean;
+    storeWhatsAppGreeting?: string | null;
     storeCheckoutFields?: StoreCheckoutField[];
 }
 
@@ -88,12 +107,21 @@ export interface PublicCatalog {
     storePromoTitle?: string | null;
     storePromoSubtitle?: string | null;
     storeTheme?: string | null;
+    storeCustomColors?: StoreCustomColors | null;
+    storeAllCategoryImageUrl?: string | null;
+    storeAnnouncementBar?: string | null;
+    storeBannerMode?: StoreBannerMode | null;
+    storeBannerRecipeId?: number | null;
     showBanner?: boolean;
     showFeaturedSection?: boolean;
+    showBestSellerBadge?: boolean;
+    showWeightAndYield?: boolean;
+    storeWhatsAppGreeting?: string | null;
     categories?: string[];
     categoryDetails?: PublicCatalogCategory[];
     checkoutFields?: StoreCheckoutField[];
     featuredItemIds?: number[];
+    bestSellerItemIds?: number[];
     items: PublicCatalogItem[];
 }
 
@@ -428,8 +456,17 @@ class ApiService {
         storePromoTitle?: string | null;
         storePromoSubtitle?: string | null;
         storeTheme?: string | null;
+        storeCustomColors?: StoreCustomColors | null;
+        storeAllCategoryImageUrl?: string | null;
+        storeAllCategoryImagePublicId?: string | null;
+        storeAnnouncementBar?: string | null;
+        storeBannerMode?: StoreBannerMode | null;
+        storeBannerRecipeId?: number | null;
         showBanner?: boolean;
         showFeaturedSection?: boolean;
+        showBestSellerBadge?: boolean;
+        showWeightAndYield?: boolean;
+        storeWhatsAppGreeting?: string | null;
         storeCheckoutFields?: StoreCheckoutField[];
     }) {
         return this.request<AuthUser>('/auth/store-profile', {
