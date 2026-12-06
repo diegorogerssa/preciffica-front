@@ -6,6 +6,37 @@ export const ACCESS_TOKEN_KEY = 'preciffica_access_token';
 export const REFRESH_TOKEN_KEY = 'preciffica_refresh_token';
 export const AUTH_EXPIRED_EVENT = 'preciffica:auth-expired';
 
+export type StoreCheckoutFieldType =
+    | 'text'
+    | 'textarea'
+    | 'number'
+    | 'date'
+    | 'select'
+    | 'radio'
+    | 'checkbox';
+
+export interface StoreCheckoutField {
+    id: string;
+    label: string;
+    type: StoreCheckoutFieldType;
+    placeholder?: string | null;
+    required: boolean;
+    options: string[];
+}
+
+export interface StoreCategory {
+    id: number;
+    name: string;
+    imageUrl?: string | null;
+    imagePublicId?: string | null;
+    sortOrder: number;
+}
+
+export interface PublicCatalogCategory {
+    name: string;
+    imageUrl?: string | null;
+}
+
 export interface AuthUser {
     id: number;
     username: string;
@@ -25,6 +56,10 @@ export interface AuthUser {
     storeBannerImagePublicId?: string | null;
     storePromoTitle?: string | null;
     storePromoSubtitle?: string | null;
+    storeTheme?: string | null;
+    showBanner?: boolean;
+    showFeaturedSection?: boolean;
+    storeCheckoutFields?: StoreCheckoutField[];
 }
 
 export interface PublicCatalogItem {
@@ -52,7 +87,12 @@ export interface PublicCatalog {
     storeBannerImageUrl?: string | null;
     storePromoTitle?: string | null;
     storePromoSubtitle?: string | null;
+    storeTheme?: string | null;
+    showBanner?: boolean;
+    showFeaturedSection?: boolean;
     categories?: string[];
+    categoryDetails?: PublicCatalogCategory[];
+    checkoutFields?: StoreCheckoutField[];
     featuredItemIds?: number[];
     items: PublicCatalogItem[];
 }
@@ -387,6 +427,10 @@ class ApiService {
         storeBannerImagePublicId?: string | null;
         storePromoTitle?: string | null;
         storePromoSubtitle?: string | null;
+        storeTheme?: string | null;
+        showBanner?: boolean;
+        showFeaturedSection?: boolean;
+        storeCheckoutFields?: StoreCheckoutField[];
     }) {
         return this.request<AuthUser>('/auth/store-profile', {
             method: 'PUT',
@@ -396,6 +440,48 @@ class ApiService {
 
     async uploadStoreImage(file: File): Promise<ApiResponse<UploadedImageResult>> {
         return this.uploadFile('/auth/store-image', file);
+    }
+
+    // Store Categories
+    async getCategories() {
+        return this.request<StoreCategory[]>('/categories');
+    }
+
+    async createCategory(data: {
+        name: string;
+        imageUrl?: string | null;
+        imagePublicId?: string | null;
+        sortOrder?: number;
+    }) {
+        return this.request<StoreCategory>('/categories', {
+            method: 'POST',
+            body: JSON.stringify(data),
+        });
+    }
+
+    async updateCategory(
+        id: number,
+        data: {
+            name: string;
+            imageUrl?: string | null;
+            imagePublicId?: string | null;
+            sortOrder?: number;
+        }
+    ) {
+        return this.request<StoreCategory>(`/categories/${id}`, {
+            method: 'PUT',
+            body: JSON.stringify(data),
+        });
+    }
+
+    async deleteCategory(id: number) {
+        return this.request<boolean>(`/categories/${id}`, {
+            method: 'DELETE',
+        });
+    }
+
+    async uploadCategoryImage(file: File): Promise<ApiResponse<UploadedImageResult>> {
+        return this.uploadFile('/categories/upload-image', file);
     }
 
     async getPublicCatalog(username: string) {

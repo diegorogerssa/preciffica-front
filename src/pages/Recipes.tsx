@@ -9,7 +9,7 @@ import {
     Plus, ChevronLeft, Save, Trash2, Upload, Pencil, Copy, Search,
     AlertTriangle, RefreshCw, X, Check, Settings as SettingsIcon, Star
 } from 'lucide-react';
-import { api, type Product, type Recipe, type RecipeImage, type GlobalSettings } from '../services/api';
+import { api, type Product, type Recipe, type RecipeImage, type StoreCategory, type GlobalSettings } from '../services/api';
 import { CATALOG_CATEGORIES } from '../constants/catalogCategories';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { formatCurrency, toNumeric, DECIMAL_SEPARATORS } from '../utils/format';
@@ -22,6 +22,7 @@ interface SelectedIngredient {
 function Recipes() {
     const [recipes, setRecipes] = useState<Recipe[]>([]);
     const [products, setProducts] = useState<Product[]>([]);
+    const [storeCategories, setStoreCategories] = useState<StoreCategory[]>([]);
     const [settings, setSettings] = useState<GlobalSettings>({
         defaultProfitPercentage: 100,
         defaultYield: 1,
@@ -83,13 +84,15 @@ function Recipes() {
         setLoading(true);
         setLoadError(null);
         try {
-            const [recipesRes, productsRes, settingsRes] = await Promise.all([
+            const [recipesRes, productsRes, settingsRes, categoriesRes] = await Promise.all([
                 api.getRecipes(),
                 api.getProducts(),
                 api.getSettings(),
+                api.getCategories().catch(() => ({ isSuccess: false, data: [] as StoreCategory[], message: '' })),
             ]);
             if (recipesRes.isSuccess && recipesRes.data) setRecipes(recipesRes.data);
             if (productsRes.isSuccess && productsRes.data) setProducts(productsRes.data);
+            if (categoriesRes.isSuccess && categoriesRes.data) setStoreCategories(categoriesRes.data);
             if (settingsRes.isSuccess && settingsRes.data) {
                 setSettings({
                     id: settingsRes.data.id,
@@ -385,6 +388,25 @@ function Recipes() {
         setIsDirty(true);
     };
 
+    const categoryAutocompleteOptions = useMemo(() => {
+        const seen = new Set<string>();
+        const result: string[] = [];
+        for (const cat of storeCategories) {
+            const nameTrimmed = cat.name.trim();
+            if (nameTrimmed && !seen.has(nameTrimmed.toLowerCase())) {
+                seen.add(nameTrimmed.toLowerCase());
+                result.push(nameTrimmed);
+            }
+        }
+        for (const fallback of CATALOG_CATEGORIES) {
+            if (!seen.has(fallback.toLowerCase())) {
+                seen.add(fallback.toLowerCase());
+                result.push(fallback);
+            }
+        }
+        return result;
+    }, [storeCategories]);
+
     const availableProductsForModal = useMemo(() => {
         const q = ingredientSearch.trim().toLowerCase();
         return products
@@ -614,7 +636,8 @@ function Recipes() {
                                         <Autocomplete
                                             label="Categoria (para Vitrine)"
                                             placeholder="Ex: Bolos de Festa"
-                                            data={[...CATALOG_CATEGORIES]}
+                                            description="Puxa categorias da aba Vitrine ou digite uma nova."
+                                            data={categoryAutocompleteOptions}
                                             value={category}
                                             maxLength={60}
                                             onChange={(val) => {
