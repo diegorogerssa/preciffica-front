@@ -9,6 +9,7 @@ import Orders from './pages/Orders';
 import Clients from './pages/Clients';
 import Storefront from './pages/Storefront';
 import Settings from './pages/Settings';
+import ImportSpreadsheet from './pages/ImportSpreadsheet';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import ForgotPassword from './pages/ForgotPassword';
@@ -40,6 +41,7 @@ function App() {
               <Route path="clients" element={<Clients />} />
               <Route path="vitrine" element={<Storefront />} />
               <Route path="settings" element={<Settings />} />
+              <Route path="import" element={<ImportSpreadsheet />} />
             </Route>
           </Route>
 
