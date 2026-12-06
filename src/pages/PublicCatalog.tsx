@@ -25,6 +25,7 @@ import {
     Textarea,
     TextInput,
     Title,
+    Tooltip,
     UnstyledButton,
 } from '@mantine/core';
 import {
@@ -37,6 +38,7 @@ import {
     Heart,
     Megaphone,
     MessageCircle,
+    MessageCircleQuestion,
     Minus,
     Plus,
     Search,
@@ -57,7 +59,11 @@ import { getContrastingTextColor, getStorefrontTheme } from '../constants/storef
 import { CardImageCarousel } from '../components/CardImageCarousel';
 import { CatalogProductDetailModal } from '../components/CatalogProductDetailModal';
 import { ResponsiveSelect } from '../components/ResponsiveSelect';
-import { buildBagWhatsAppMessage, buildSingleItemWhatsAppMessage } from '../utils/whatsappMessage';
+import {
+    buildBagWhatsAppMessage,
+    buildProductQuestionWhatsAppMessage,
+    buildSingleItemWhatsAppMessage,
+} from '../utils/whatsappMessage';
 import { formatCurrency } from '../utils/format';
 
 interface BagItem {
@@ -354,6 +360,16 @@ function PublicCatalogPage() {
         openWhatsAppMessage(msg);
     };
 
+    const handleAskItemQuestion = (item: PublicCatalogItem) => {
+        if (!catalog) return;
+        const msg = buildProductQuestionWhatsAppMessage({
+            storeName: catalog.storeName,
+            greeting: catalog.storeWhatsAppGreeting,
+            itemName: item.name,
+        });
+        openWhatsAppMessage(msg);
+    };
+
     const setFieldValue = (fieldId: string, val: string | string[]) => {
         setCheckoutValues((prev) => ({ ...prev, [fieldId]: val }));
         if (checkoutErrors[fieldId]) {
@@ -463,6 +479,7 @@ function PublicCatalogPage() {
     const showFeaturedSection = catalog.showFeaturedSection ?? true;
     const showBestSellerBadge = catalog.showBestSellerBadge ?? true;
     const showWeightAndYield = catalog.showWeightAndYield ?? true;
+    const showProductQuestionButton = catalog.showProductQuestionButton ?? false;
 
     const bannerMode = catalog.storeBannerMode || 'custom';
     const linkedBannerRecipe =
@@ -612,59 +629,79 @@ function PublicCatalogPage() {
                         {formatCurrency(item.finalPrice)}
                     </Text>
 
-                    {qtyInBag > 0 ? (
-                        <Group
-                            gap={3}
-                            wrap="nowrap"
-                            onClick={(e) => e.stopPropagation()}
-                            style={{
-                                background: theme.primary,
-                                borderRadius: 999,
-                                padding: '2px 4px',
-                            }}
-                        >
-                            <ActionIcon
-                                size={24}
-                                radius="xl"
-                                variant="transparent"
-                                c={theme.primaryText}
-                                aria-label="Diminuir quantidade"
-                                onClick={() => updateBagQty(item.id, -1)}
+                    <Group gap={6} wrap="nowrap">
+                        {whatsappPhone && showProductQuestionButton && (
+                            <Tooltip label="Tirar dúvida no WhatsApp" withArrow>
+                                <ActionIcon
+                                    size={32}
+                                    radius="xl"
+                                    variant="light"
+                                    color="emerald"
+                                    aria-label={`Tirar dúvida sobre ${item.name} no WhatsApp`}
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleAskItemQuestion(item);
+                                    }}
+                                >
+                                    <MessageCircleQuestion size={16} />
+                                </ActionIcon>
+                            </Tooltip>
+                        )}
+
+                        {qtyInBag > 0 ? (
+                            <Group
+                                gap={3}
+                                wrap="nowrap"
+                                onClick={(e) => e.stopPropagation()}
+                                style={{
+                                    background: theme.primary,
+                                    borderRadius: 999,
+                                    padding: '2px 4px',
+                                }}
                             >
-                                <Minus size={12} strokeWidth={2.5} />
-                            </ActionIcon>
-                            <Text fz={12} fw={800} c={theme.primaryText} w={16} ta="center">
-                                {qtyInBag}
-                            </Text>
+                                <ActionIcon
+                                    size={24}
+                                    radius="xl"
+                                    variant="transparent"
+                                    c={theme.primaryText}
+                                    aria-label="Diminuir quantidade"
+                                    onClick={() => updateBagQty(item.id, -1)}
+                                >
+                                    <Minus size={12} strokeWidth={2.5} />
+                                </ActionIcon>
+                                <Text fz={12} fw={800} c={theme.primaryText} w={16} ta="center">
+                                    {qtyInBag}
+                                </Text>
+                                <ActionIcon
+                                    size={24}
+                                    radius="xl"
+                                    variant="transparent"
+                                    c={theme.primaryText}
+                                    aria-label="Aumentar quantidade"
+                                    onClick={() => updateBagQty(item.id, 1)}
+                                >
+                                    <Plus size={12} strokeWidth={2.5} />
+                                </ActionIcon>
+                            </Group>
+                        ) : (
                             <ActionIcon
-                                size={24}
+                                size={34}
                                 radius="xl"
-                                variant="transparent"
-                                c={theme.primaryText}
-                                aria-label="Aumentar quantidade"
-                                onClick={() => updateBagQty(item.id, 1)}
+                                aria-label={`Adicionar ${item.name} à sacola`}
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    addToBag(item, 1);
+                                }}
+                                style={{
+                                    backgroundColor: theme.primary,
+                                    color: theme.primaryText,
+                                    boxShadow: '0 3px 10px rgba(0, 0, 0, 0.14)',
+                                }}
                             >
-                                <Plus size={12} strokeWidth={2.5} />
+                                <Plus size={16} strokeWidth={2.5} />
                             </ActionIcon>
-                        </Group>
-                    ) : (
-                        <ActionIcon
-                            size={34}
-                            radius="xl"
-                            aria-label={`Adicionar ${item.name} à sacola`}
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                addToBag(item, 1);
-                            }}
-                            style={{
-                                backgroundColor: theme.primary,
-                                color: theme.primaryText,
-                                boxShadow: '0 3px 10px rgba(0, 0, 0, 0.14)',
-                            }}
-                        >
-                            <Plus size={16} strokeWidth={2.5} />
-                        </ActionIcon>
-                    )}
+                        )}
+                    </Group>
                 </Group>
             </Card>
         );
@@ -1448,8 +1485,10 @@ function PublicCatalogPage() {
                 isBestSeller={detailItem ? bestSellerSet.has(detailItem.id) : false}
                 showBestSellerBadge={showBestSellerBadge}
                 showWeightAndYield={showWeightAndYield}
+                showProductQuestionButton={showProductQuestionButton}
                 onAddToBag={addToBag}
                 onOrderWhatsApp={handleOrderSingleItem}
+                onAskQuestionWhatsApp={handleAskItemQuestion}
             />
 
             {/* Floating Bag Bar */}

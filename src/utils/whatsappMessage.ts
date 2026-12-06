@@ -80,6 +80,20 @@ export function buildBagWhatsAppMessage(params: {
     return parts.join('\n');
 }
 
+export function buildProductQuestionWhatsAppMessage(params: {
+    storeName: string;
+    greeting?: string | null;
+    itemName: string;
+}): string {
+    const { storeName, greeting, itemName } = params;
+    const openingLine = greeting?.trim() || `Olá, *${storeName}*! 😊`;
+
+    return [
+        openingLine,
+        `Vi o item *${itemName}* no seu cardápio digital e gostaria de tirar uma dúvida sobre ele.`,
+    ].join('\n');
+}
+
 export function buildSampleCheckoutValues(fields: StoreCheckoutField[]): Record<string, string | string[]> {
     const sample: Record<string, string | string[]> = {};
     for (const field of fields) {
