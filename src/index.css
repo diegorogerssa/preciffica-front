@@ -506,3 +506,18 @@ body {
     page-break-inside: avoid;
   }
 }
+
+/* Public catalog horizontal carousels */
+.catalog-scroll-row {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.catalog-scroll-row::-webkit-scrollbar {
+  display: none;
+}

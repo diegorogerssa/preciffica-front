@@ -2,14 +2,15 @@ import { useState, useEffect, useMemo } from 'react';
 import {
     Button, Card, SimpleGrid, Group, Stack, Text, Title, Box, Badge,
     Modal, TextInput, NumberInput, Textarea, Grid, Divider, Select, Table,
-    ActionIcon, FileInput, Image, Loader, Alert, Tooltip, Radio, Switch
+    ActionIcon, FileInput, Image, Loader, Alert, Tooltip, Radio, Switch, Autocomplete
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import {
     Plus, ChevronLeft, Save, Trash2, Upload, Pencil, Copy, Search,
-    AlertTriangle, RefreshCw, X, Check, Settings as SettingsIcon
+    AlertTriangle, RefreshCw, X, Check, Settings as SettingsIcon, Star
 } from 'lucide-react';
-import { api, type Product, type Recipe, type GlobalSettings } from '../services/api';
+import { api, type Product, type Recipe, type RecipeImage, type GlobalSettings } from '../services/api';
+import { CATALOG_CATEGORIES } from '../constants/catalogCategories';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { formatCurrency, toNumeric, DECIMAL_SEPARATORS } from '../utils/format';
 
@@ -66,10 +67,11 @@ function Recipes() {
     const [platformFeePct, setPlatformFeePct] = useState<number | string>(12);
     const [finalPriceInput, setFinalPriceInput] = useState<number | string>('');
     const [description, setDescription] = useState('');
-    const [imageUrl, setImageUrl] = useState<string>('');
-    const [imagePublicId, setImagePublicId] = useState<string>('');
+    const [category, setCategory] = useState('');
+    const [isFeatured, setIsFeatured] = useState<boolean>(false);
+    const [recipeImages, setRecipeImages] = useState<RecipeImage[]>([]);
     const [showInCatalog, setShowInCatalog] = useState<boolean>(true);
-    const [imageStatus, setImageStatus] = useState<'idle' | 'uploading' | 'success' | 'error'>('idle');
+    const [uploadingImages, setUploadingImages] = useState(false);
     const [imageError, setImageError] = useState('');
     const [selectedIngredients, setSelectedIngredients] = useState<SelectedIngredient[]>([]);
 
@@ -118,13 +120,29 @@ function Recipes() {
         setPlatformFeePct(settings.defaultPlatformFeePercentage ?? 12);
         setFinalPriceInput('');
         setDescription('');
-        setImageUrl('');
-        setImagePublicId('');
+        setCategory('');
+        setIsFeatured(false);
+        setRecipeImages([]);
         setShowInCatalog(true);
-        setImageStatus('idle');
+        setUploadingImages(false);
         setImageError('');
         setSelectedIngredients([]);
         setIsDirty(false);
+    };
+
+    const normalizeRecipeImages = (recipe: Recipe, clearPublicIds = false): RecipeImage[] => {
+        const list = (recipe.images && recipe.images.length > 0
+            ? [...recipe.images].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+            : recipe.imageUrl
+                ? [{ url: recipe.imageUrl, publicId: recipe.imagePublicId || '', sortOrder: 0 }]
+                : []
+        ).slice(0, 5);
+
+        return list.map((img, idx) => ({
+            url: img.url,
+            publicId: clearPublicIds ? '' : (img.publicId || ''),
+            sortOrder: idx,
+        }));
     };
 
     const openCreateForm = () => {
@@ -143,10 +161,11 @@ function Recipes() {
         setPlatformFeePct(recipe.platformFeePercentage ?? 0);
         setFinalPriceInput(recipe.finalPrice && recipe.finalPrice > 0 ? recipe.finalPrice : '');
         setDescription(recipe.description || '');
-        setImageUrl(recipe.imageUrl || '');
-        setImagePublicId(recipe.imagePublicId || '');
+        setCategory(recipe.category || '');
+        setIsFeatured(recipe.isFeatured ?? false);
+        setRecipeImages(normalizeRecipeImages(recipe, false));
         setShowInCatalog(recipe.showInCatalog ?? true);
-        setImageStatus(recipe.imageUrl ? 'success' : 'idle');
+        setUploadingImages(false);
         setImageError('');
         setSelectedIngredients(
             (recipe.ingredients || []).map((i) => ({
@@ -170,10 +189,11 @@ function Recipes() {
         setPlatformFeePct(recipe.platformFeePercentage ?? 0);
         setFinalPriceInput(recipe.finalPrice && recipe.finalPrice > 0 ? recipe.finalPrice : '');
         setDescription(recipe.description || '');
-        setImageUrl(recipe.imageUrl || '');
-        setImagePublicId('');
+        setCategory(recipe.category || '');
+        setIsFeatured(false);
+        setRecipeImages(normalizeRecipeImages(recipe, true));
         setShowInCatalog(recipe.showInCatalog ?? true);
-        setImageStatus(recipe.imageUrl ? 'success' : 'idle');
+        setUploadingImages(false);
         setImageError('');
         setSelectedIngredients(
             (recipe.ingredients || []).map((i) => ({
@@ -297,33 +317,72 @@ function Recipes() {
     const salaryProfit = Math.max(0, netProfitOnFinal - companyProfit);
     const pricePerKg = approxWeightGrams > 0 ? ((activeFinalPrice * yieldNum) / approxWeightGrams) * 1000 : 0;
 
-    const handleImageUpload = async (file: File | null) => {
-        if (!file) {
-            setImageUrl('');
-            setImagePublicId('');
-            setImageStatus('idle');
-            setImageError('');
-            setIsDirty(true);
+    const handleImagesUpload = async (files: File[]) => {
+        if (!files || files.length === 0) return;
+        const remainingSlots = 5 - recipeImages.length;
+        if (remainingSlots <= 0) {
+            notifications.show({
+                title: 'Limite atingido',
+                message: 'Cada receita pode ter no máximo 5 fotos.',
+                color: 'yellow',
+            });
             return;
         }
-        setImageStatus('uploading');
+
+        const filesToUpload = files.slice(0, remainingSlots);
+        if (files.length > remainingSlots) {
+            notifications.show({
+                title: 'Algumas fotos foram ignoradas',
+                message: `Foram enviadas apenas ${remainingSlots} foto(s) para respeitar o limite de 5 por receita.`,
+                color: 'yellow',
+            });
+        }
+
+        setUploadingImages(true);
         setImageError('');
         try {
-            const res = await api.uploadRecipeImage(file);
-            if (res.isSuccess && res.data) {
-                setImageUrl(res.data.url);
-                setImagePublicId(res.data.publicId || '');
-                setImageStatus('success');
+            const uploaded: RecipeImage[] = [];
+            for (const file of filesToUpload) {
+                const res = await api.uploadRecipeImage(file);
+                if (res.isSuccess && res.data) {
+                    uploaded.push({
+                        url: res.data.url,
+                        publicId: res.data.publicId || '',
+                    });
+                } else {
+                    setImageError(res.message || `Erro ao enviar ${file.name}.`);
+                }
+            }
+
+            if (uploaded.length > 0) {
+                setRecipeImages((prev) =>
+                    [...prev, ...uploaded].slice(0, 5).map((img, idx) => ({ ...img, sortOrder: idx }))
+                );
                 setIsDirty(true);
-            } else {
-                setImageStatus('error');
-                setImageError(res.message || 'Erro ao enviar imagem.');
             }
         } catch (error) {
-            console.error('Error uploading image:', error);
-            setImageStatus('error');
-            setImageError(error instanceof Error ? error.message : 'Erro ao enviar imagem.');
+            console.error('Error uploading images:', error);
+            setImageError(error instanceof Error ? error.message : 'Erro ao enviar imagens.');
+        } finally {
+            setUploadingImages(false);
         }
+    };
+
+    const handleSetCoverImage = (index: number) => {
+        if (index <= 0 || index >= recipeImages.length) return;
+        setRecipeImages((prev) => {
+            const picked = prev[index];
+            const rest = prev.filter((_, i) => i !== index);
+            return [picked, ...rest].map((img, idx) => ({ ...img, sortOrder: idx }));
+        });
+        setIsDirty(true);
+    };
+
+    const handleRemoveRecipeImage = (index: number) => {
+        setRecipeImages((prev) =>
+            prev.filter((_, i) => i !== index).map((img, idx) => ({ ...img, sortOrder: idx }))
+        );
+        setIsDirty(true);
     };
 
     const availableProductsForModal = useMemo(() => {
@@ -371,11 +430,19 @@ function Recipes() {
             return;
         }
         setSaving(true);
+        const orderedImages = recipeImages.slice(0, 5).map((img, idx) => ({
+            url: img.url,
+            publicId: img.publicId || undefined,
+            sortOrder: idx,
+        }));
+
         const payload = {
             name: name.trim(),
             cost: Number(baseCost.toFixed(2)),
             finalWeight: Number(approxWeightGrams.toFixed(2)),
             description: description.trim() || undefined,
+            category: category.trim() || undefined,
+            isFeatured,
             fixedCostsPercentage: Number(fixedVariableCostsNum),
             variableCostsPercentage: 0,
             profitPercentage: Number(profitPctNum),
@@ -385,8 +452,9 @@ function Recipes() {
             suggestedPrice: Number(suggestedDirectPrice.toFixed(2)),
             suggestedPlatformPrice: Number(suggestedPlatformPrice.toFixed(2)),
             finalPrice: Number(activeFinalPrice.toFixed(2)),
-            imageUrl: imageUrl || undefined,
-            imagePublicId: imagePublicId || undefined,
+            imageUrl: orderedImages[0]?.url || undefined,
+            imagePublicId: orderedImages[0]?.publicId || undefined,
+            images: orderedImages,
             showInCatalog,
             ingredients: selectedIngredients
                 .map((i) => ({ productId: i.productId, quantity: toNumeric(i.quantity) }))
@@ -519,7 +587,7 @@ function Recipes() {
                             leftSection={<Save size={16} />}
                             onClick={handleSaveRecipe}
                             loading={saving}
-                            disabled={imageStatus === 'uploading'}
+                            disabled={uploadingImages}
                         >
                             {editingRecipeId ? 'Salvar Alterações' : 'Salvar Receita'}
                         </Button>
@@ -532,75 +600,140 @@ function Recipes() {
                             <Card withBorder radius="md" p="lg">
                                 <Text fw={700} size="sm" mb="md">1. Definição & Custos Específicos</Text>
                                 <Stack gap="sm">
-                                    <TextInput
-                                        label="Nome da Receita"
-                                        placeholder="Ex: Bolo de Cenoura"
-                                        required
-                                        value={name}
-                                        onChange={(e) => {
-                                            setName(e.currentTarget.value);
-                                            setIsDirty(true);
-                                        }}
-                                    />
-                                    <FileInput
-                                        label="Imagem da Receita"
-                                        placeholder={imageUrl ? 'Trocar imagem...' : 'Selecionar imagem...'}
-                                        accept="image/png,image/jpeg,image/webp"
-                                        leftSection={<Upload size={15} />}
-                                        clearable
-                                        onChange={handleImageUpload}
-                                    />
-                                    {imageStatus === 'uploading' && (
-                                        <Group gap="xs">
-                                            <Loader size="xs" />
-                                            <Text size="xs" c="dimmed">Enviando imagem...</Text>
+                                    <SimpleGrid cols={{ base: 1, sm: 2 }}>
+                                        <TextInput
+                                            label="Nome da Receita"
+                                            placeholder="Ex: Bolo de Cenoura"
+                                            required
+                                            value={name}
+                                            onChange={(e) => {
+                                                setName(e.currentTarget.value);
+                                                setIsDirty(true);
+                                            }}
+                                        />
+                                        <Autocomplete
+                                            label="Categoria (para Vitrine)"
+                                            placeholder="Ex: Bolos de Festa"
+                                            data={[...CATALOG_CATEGORIES]}
+                                            value={category}
+                                            maxLength={60}
+                                            onChange={(val) => {
+                                                setCategory(val);
+                                                setIsDirty(true);
+                                            }}
+                                        />
+                                    </SimpleGrid>
+
+                                    <Box>
+                                        <Group justify="space-between" mb={4}>
+                                            <Text size="sm" fw={500}>
+                                                Fotos da Receita ({recipeImages.length}/5)
+                                            </Text>
+                                            <Text size="xs" c="dimmed">
+                                                A 1ª foto é a capa na vitrine
+                                            </Text>
                                         </Group>
-                                    )}
-                                    {imageStatus === 'error' && (
-                                        <Text size="xs" c="red" fw={500}>{imageError}</Text>
-                                    )}
-                                    {imageUrl && imageStatus !== 'uploading' && (
-                                        <Stack gap="xs">
-                                            <Group gap="xs">
-                                                <Badge color="emerald" variant="light" w="fit-content">
-                                                    Imagem vinculada
-                                                </Badge>
-                                                <Button
-                                                    variant="subtle"
-                                                    color="red"
-                                                    size="compact-xs"
-                                                    leftSection={<X size={12} />}
-                                                    onClick={() => {
-                                                        setImageUrl('');
-                                                        setImagePublicId('');
-                                                        setImageStatus('idle');
-                                                        setIsDirty(true);
-                                                    }}
-                                                >
-                                                    Remover imagem
-                                                </Button>
+                                        <FileInput
+                                            multiple
+                                            placeholder={
+                                                recipeImages.length >= 5
+                                                    ? 'Limite de 5 fotos atingido'
+                                                    : 'Selecionar até 5 fotos (JPG, PNG, WEBP)...'
+                                            }
+                                            accept="image/png,image/jpeg,image/webp"
+                                            leftSection={<Upload size={15} />}
+                                            disabled={recipeImages.length >= 5 || uploadingImages}
+                                            value={[]}
+                                            onChange={handleImagesUpload}
+                                        />
+                                        {uploadingImages && (
+                                            <Group gap="xs" mt="xs">
+                                                <Loader size="xs" />
+                                                <Text size="xs" c="dimmed">Enviando foto(s)...</Text>
                                             </Group>
-                                            <Image
-                                                src={imageUrl}
-                                                alt="Preview da receita"
-                                                h={140}
-                                                w={220}
-                                                radius="md"
-                                                fit="cover"
-                                            />
-                                        </Stack>
-                                    )}
-                                    <Switch
-                                        label="Exibir na Vitrine / Cardápio Online"
-                                        description="Quando sua vitrine estiver habilitada em Configurações, este produto aparecerá para seus clientes."
-                                        checked={showInCatalog}
-                                        onChange={(e) => {
-                                            setShowInCatalog(e.currentTarget.checked);
-                                            setIsDirty(true);
-                                        }}
-                                        color="emerald"
-                                        mt={4}
-                                    />
+                                        )}
+                                        {imageError && (
+                                            <Text size="xs" c="red" fw={500} mt="xs">{imageError}</Text>
+                                        )}
+                                        {recipeImages.length > 0 && (
+                                            <SimpleGrid cols={{ base: 2, sm: 3, md: 5 }} spacing="xs" mt="sm">
+                                                {recipeImages.map((img, index) => (
+                                                    <Card
+                                                        key={`${img.url}-${index}`}
+                                                        withBorder
+                                                        radius="md"
+                                                        p={4}
+                                                        style={{ position: 'relative', overflow: 'hidden' }}
+                                                    >
+                                                        <Image
+                                                            src={img.url}
+                                                            alt={`Foto ${index + 1} da receita`}
+                                                            h={96}
+                                                            radius="sm"
+                                                            fit="cover"
+                                                        />
+                                                        {index === 0 && (
+                                                            <Badge
+                                                                size="xs"
+                                                                color="emerald"
+                                                                style={{ position: 'absolute', top: 8, left: 8 }}
+                                                            >
+                                                                Capa
+                                                            </Badge>
+                                                        )}
+                                                        <ActionIcon
+                                                            size="xs"
+                                                            color="red"
+                                                            variant="filled"
+                                                            radius="xl"
+                                                            aria-label="Remover foto"
+                                                            style={{ position: 'absolute', top: 8, right: 8 }}
+                                                            onClick={() => handleRemoveRecipeImage(index)}
+                                                        >
+                                                            <X size={11} />
+                                                        </ActionIcon>
+                                                        {index > 0 && (
+                                                            <Button
+                                                                size="compact-xs"
+                                                                variant="light"
+                                                                color="emerald"
+                                                                fullWidth
+                                                                mt={4}
+                                                                leftSection={<Star size={11} />}
+                                                                onClick={() => handleSetCoverImage(index)}
+                                                            >
+                                                                Usar capa
+                                                            </Button>
+                                                        )}
+                                                    </Card>
+                                                ))}
+                                            </SimpleGrid>
+                                        )}
+                                    </Box>
+
+                                    <SimpleGrid cols={{ base: 1, sm: 2 }} mt={4}>
+                                        <Switch
+                                            label="Exibir na Vitrine / Cardápio Online"
+                                            description="Quando sua vitrine estiver habilitada, este produto aparece para seus clientes."
+                                            checked={showInCatalog}
+                                            onChange={(e) => {
+                                                setShowInCatalog(e.currentTarget.checked);
+                                                setIsDirty(true);
+                                            }}
+                                            color="emerald"
+                                        />
+                                        <Switch
+                                            label="Destaque na Vitrine"
+                                            description="Prioriza este item na seção Mais Pedidos do Momento."
+                                            checked={isFeatured}
+                                            onChange={(e) => {
+                                                setIsFeatured(e.currentTarget.checked);
+                                                setIsDirty(true);
+                                            }}
+                                            color="yellow"
+                                            disabled={!showInCatalog}
+                                        />
+                                    </SimpleGrid>
                                     <Divider my="xs" />
                                     <Text fw={600} size="xs" c="dimmed">% Taxas, Lucro & Rendimento da Receita</Text>
                                     <SimpleGrid cols={{ base: 1, sm: 2 }}>
@@ -1037,7 +1170,7 @@ function Recipes() {
                                 leftSection={<Save size={16} />}
                                 onClick={handleSaveRecipe}
                                 loading={saving}
-                                disabled={imageStatus === 'uploading'}
+                                disabled={uploadingImages}
                             >
                                 {editingRecipeId ? 'Salvar' : 'Salvar Receita'}
                             </Button>
@@ -1261,14 +1394,30 @@ function Recipes() {
                                 onClick={() => setSelectedRecipe(recipe)}
                             >
                                 {recipe.imageUrl && (
-                                    <Card.Section mb="md">
+                                    <Card.Section mb="md" style={{ position: 'relative' }}>
                                         <Image src={recipe.imageUrl} h={150} alt={recipe.name} fit="cover" />
+                                        {(recipe.images?.length ?? 0) > 1 && (
+                                            <Badge
+                                                size="xs"
+                                                color="dark"
+                                                style={{ position: 'absolute', bottom: 8, right: 8, opacity: 0.85 }}
+                                            >
+                                                {recipe.images?.length} fotos
+                                            </Badge>
+                                        )}
                                     </Card.Section>
                                 )}
                                 <Group justify="space-between" align="flex-start" mb="xs" wrap="nowrap">
                                     <Box style={{ minWidth: 0 }}>
                                         <Text fw={700} size="md" truncate>{recipe.name}</Text>
-                                        <Text size="xs" c="dimmed">Ficha Técnica #{recipe.id}</Text>
+                                        <Group gap={6} mt={2}>
+                                            <Text size="xs" c="dimmed">Ficha Técnica #{recipe.id}</Text>
+                                            {recipe.category && (
+                                                <Badge size="xs" variant="light" color="gray">
+                                                    {recipe.category}
+                                                </Badge>
+                                            )}
+                                        </Group>
                                     </Box>
                                     <Group gap={6} wrap="nowrap">
                                         <Badge color="emerald" variant="light" size="lg">
