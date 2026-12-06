@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import {
     ActionIcon,
@@ -14,7 +14,6 @@ import {
     Group,
     Image,
     Loader,
-    Modal,
     NumberInput,
     Popover,
     Radio,
@@ -42,8 +41,8 @@ import {
     Gift,
     Heart,
     IceCreamCone,
-    Images,
     LayoutGrid,
+    Megaphone,
     MessageCircle,
     Minus,
     Pizza,
@@ -55,7 +54,6 @@ import {
     Store,
     Trash2,
     UtensilsCrossed,
-    Weight,
 } from 'lucide-react';
 import {
     api,
@@ -64,8 +62,11 @@ import {
     type PublicCatalogItem,
     type StoreCheckoutField,
 } from '../services/api';
-import { getStorefrontTheme } from '../constants/storefrontThemes';
+import { getContrastingTextColor, getStorefrontTheme } from '../constants/storefrontThemes';
+import { CardImageCarousel } from '../components/CardImageCarousel';
+import { CatalogProductDetailModal } from '../components/CatalogProductDetailModal';
 import { ResponsiveSelect } from '../components/ResponsiveSelect';
+import { buildBagWhatsAppMessage, buildSingleItemWhatsAppMessage } from '../utils/whatsappMessage';
 import { formatCurrency } from '../utils/format';
 
 interface BagItem {
@@ -149,11 +150,10 @@ function PublicCatalogPage() {
     const [checkoutValues, setCheckoutValues] = useState<Record<string, string | string[]>>({});
     const [checkoutErrors, setCheckoutErrors] = useState<Record<string, string>>({});
 
-    // Product detail modal + gallery carousel state
+    // Product detail modal + hero carousel state
     const [detailItem, setDetailItem] = useState<PublicCatalogItem | null>(null);
-    const [detailImageIndex, setDetailImageIndex] = useState(0);
-    const [detailQty, setDetailQty] = useState(1);
-    const touchStartX = useRef<number | null>(null);
+    const [bannerSlideIdx, setBannerSlideIdx] = useState(0);
+    const [bannerPaused, setBannerPaused] = useState(false);
 
     useEffect(() => {
         if (!username) return;
@@ -197,7 +197,10 @@ function PublicCatalogPage() {
         };
     }, [username]);
 
-    const theme = useMemo(() => getStorefrontTheme(catalog?.storeTheme), [catalog?.storeTheme]);
+    const theme = useMemo(
+        () => getStorefrontTheme(catalog?.storeTheme, catalog?.storeCustomColors),
+        [catalog?.storeTheme, catalog?.storeCustomColors]
+    );
 
     const toggleFavorite = (itemId: number) => {
         setFavorites((prev) => {
@@ -216,9 +219,10 @@ function PublicCatalogPage() {
     };
 
     const categoriesList = useMemo<PublicCatalogCategory[]>(() => {
+        const allImageUrl = catalog?.storeAllCategoryImageUrl || null;
         if (!catalog) return [{ name: 'Todos', imageUrl: null }];
         if (catalog.categoryDetails && catalog.categoryDetails.length > 0) {
-            return [{ name: 'Todos', imageUrl: null }, ...catalog.categoryDetails];
+            return [{ name: 'Todos', imageUrl: allImageUrl }, ...catalog.categoryDetails];
         }
         const fallbackNames = catalog.categories && catalog.categories.length > 0
             ? catalog.categories
@@ -231,7 +235,7 @@ function PublicCatalogPage() {
             ).sort((a, b) => a.localeCompare(b, 'pt-BR'));
 
         return [
-            { name: 'Todos', imageUrl: null },
+            { name: 'Todos', imageUrl: allImageUrl },
             ...fallbackNames.map((name) => ({ name, imageUrl: null })),
         ];
     }, [catalog]);
@@ -246,6 +250,33 @@ function PublicCatalogPage() {
         }
         return catalog.items.slice(0, 6);
     }, [catalog]);
+
+    const bestSellerSet = useMemo(() => {
+        if (!catalog) return new Set<number>();
+        const ids =
+            catalog.bestSellerItemIds && catalog.bestSellerItemIds.length > 0
+                ? catalog.bestSellerItemIds
+                : (catalog.featuredItemIds || []).slice(0, 3);
+        return new Set(ids);
+    }, [catalog]);
+
+    const bannerSlides = useMemo(() => {
+        if (!catalog) return [];
+        const explicitlyFeatured = catalog.items.filter((i) => i.isFeatured);
+        if (explicitlyFeatured.length > 0) return explicitlyFeatured;
+        if (featuredItems.length > 0) return featuredItems;
+        return catalog.items.slice(0, 5);
+    }, [catalog, featuredItems]);
+
+    useEffect(() => {
+        if (!catalog || catalog.storeBannerMode !== 'featured-carousel' || bannerSlides.length <= 1 || bannerPaused) {
+            return;
+        }
+        const timer = window.setInterval(() => {
+            setBannerSlideIdx((prev) => (prev + 1) % bannerSlides.length);
+        }, 5500);
+        return () => window.clearInterval(timer);
+    }, [catalog, bannerSlides.length, bannerPaused]);
 
     const featuredRankMap = useMemo(() => {
         const map = new Map<number, number>();
@@ -331,8 +362,6 @@ function PublicCatalogPage() {
 
     const openDetailModal = (item: PublicCatalogItem) => {
         setDetailItem(item);
-        setDetailImageIndex(0);
-        setDetailQty(1);
     };
 
     const openWhatsAppMessage = (message: string) => {
@@ -342,19 +371,12 @@ function PublicCatalogPage() {
     };
 
     const handleOrderSingleItem = (item: PublicCatalogItem, qty = 1) => {
-        const subtotal = item.finalPrice * qty;
-        const msg = [
-            `Olá, *${catalog?.storeName}*! 🍰`,
-            'Vi o cardápio digital e gostaria de encomendar:',
-            '',
-            '📋 *ITEM SELECIONADO*',
-            '────────────────────',
-            `• *${qty}x ${item.name}*`,
-            `  ${formatCurrency(item.finalPrice)} un. → *${formatCurrency(subtotal)}*`,
-            '────────────────────',
-            '',
-            'Poderia me confirmar a disponibilidade e prazo?',
-        ].join('\n');
+        if (!catalog) return;
+        const msg = buildSingleItemWhatsAppMessage({
+            storeName: catalog.storeName,
+            greeting: catalog.storeWhatsAppGreeting,
+            item: { name: item.name, quantity: qty, unitPrice: item.finalPrice },
+        });
         openWhatsAppMessage(msg);
     };
 
@@ -370,11 +392,10 @@ function PublicCatalogPage() {
     };
 
     const handleSendBagOrder = () => {
-        if (bagEntries.length === 0) return;
+        if (bagEntries.length === 0 || !catalog) return;
 
-        const fields = catalog?.checkoutFields || [];
+        const fields = catalog.checkoutFields || [];
         const errors: Record<string, string> = {};
-        const detailLines: string[] = [];
 
         for (const field of fields) {
             const raw = checkoutValues[field.id];
@@ -384,16 +405,6 @@ function PublicCatalogPage() {
 
             if (field.required && isEmpty) {
                 errors[field.id] = `Preencha "${field.label}".`;
-                continue;
-            }
-
-            if (!isEmpty) {
-                const displayVal = Array.isArray(raw)
-                    ? raw.join(', ')
-                    : field.type === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(String(raw))
-                        ? String(raw).split('-').reverse().join('/')
-                        : String(raw).trim();
-                detailLines.push(`• *${field.label}:* ${displayVal}`);
             }
         }
 
@@ -402,28 +413,18 @@ function PublicCatalogPage() {
             return;
         }
 
-        const itemLines = bagEntries.flatMap(({ item, quantity }) => [
-            `• *${quantity}x ${item.name}*`,
-            `  ${formatCurrency(item.finalPrice)} un. → *${formatCurrency(item.finalPrice * quantity)}*`,
-        ]);
-
-        const parts = [
-            `Olá, *${catalog?.storeName}*! 🍰`,
-            'Gostaria de fazer um pedido pelo cardápio digital:',
-            '',
-            '📋 *RESUMO DO PEDIDO*',
-            '────────────────────',
-            ...itemLines,
-            '────────────────────',
-            `💰 *Total estimado: ${formatCurrency(totalBagValue)}*`,
-        ];
-
-        if (detailLines.length > 0) {
-            parts.push('', '📌 *INFORMAÇÕES DO PEDIDO*', ...detailLines);
-        }
-
-        parts.push('', 'Pode confirmar a disponibilidade? 😊');
-        openWhatsAppMessage(parts.join('\n'));
+        const msg = buildBagWhatsAppMessage({
+            storeName: catalog.storeName,
+            greeting: catalog.storeWhatsAppGreeting,
+            items: bagEntries.map(({ item, quantity }) => ({
+                name: item.name,
+                quantity,
+                unitPrice: item.finalPrice,
+            })),
+            fields,
+            values: checkoutValues,
+        });
+        openWhatsAppMessage(msg);
     };
 
     const scrollToCatalog = () => {
@@ -484,14 +485,43 @@ function PublicCatalogPage() {
     }
 
     const logoUrl = catalog.storeLogoUrl || catalog.avatarUrl;
-    const heroImageUrl =
-        catalog.storeBannerImageUrl ||
-        featuredItems.find((i) => getItemGallery(i).length > 0)?.imageUrl ||
-        catalog.items.find((i) => getItemGallery(i).length > 0)?.imageUrl ||
-        null;
-
     const showBanner = catalog.showBanner ?? true;
     const showFeaturedSection = catalog.showFeaturedSection ?? true;
+    const showBestSellerBadge = catalog.showBestSellerBadge ?? true;
+    const showWeightAndYield = catalog.showWeightAndYield ?? true;
+
+    const bannerMode = catalog.storeBannerMode || 'custom';
+    const linkedBannerRecipe =
+        bannerMode === 'recipe' && catalog.storeBannerRecipeId
+            ? catalog.items.find((i) => i.id === catalog.storeBannerRecipeId) || null
+            : null;
+    const safeSlideIdx = bannerSlides.length > 0 ? bannerSlideIdx % bannerSlides.length : 0;
+    const activeBannerSlide =
+        bannerMode === 'featured-carousel' && bannerSlides.length > 0
+            ? bannerSlides[safeSlideIdx]
+            : null;
+
+    const heroTargetItem = activeBannerSlide || linkedBannerRecipe;
+    const heroImageUrl =
+        heroTargetItem
+            ? (getItemGallery(heroTargetItem)[0] || catalog.storeBannerImageUrl || null)
+            : (catalog.storeBannerImageUrl ||
+               featuredItems.find((i) => getItemGallery(i).length > 0)?.imageUrl ||
+               catalog.items.find((i) => getItemGallery(i).length > 0)?.imageUrl ||
+               null);
+
+    const heroSubtitle = heroTargetItem
+        ? (heroTargetItem.category || catalog.storeBannerSubtitle || 'Destaque do Cardápio')
+        : (catalog.storeBannerSubtitle || 'Bolos & Doces artesanais');
+
+    const heroTitle = heroTargetItem
+        ? heroTargetItem.name
+        : (catalog.storeBannerTitle || 'A Vida é Mais Doce');
+
+    const heroDescription = heroTargetItem
+        ? (heroTargetItem.description ||
+           `${formatCurrency(heroTargetItem.finalPrice)} · Feito fresquinho sob encomenda.`)
+        : (catalog.storeBio || 'Feito fresquinho com ingredientes selecionados sob encomenda.');
 
     const showFeaturedStrip =
         showFeaturedSection &&
@@ -502,9 +532,10 @@ function PublicCatalogPage() {
 
     const renderProductCard = (item: PublicCatalogItem, horizontal = false) => {
         const gallery = getItemGallery(item);
-        const coverUrl = gallery[0];
         const qtyInBag = bag[item.id]?.quantity || 0;
         const isFav = favorites.includes(item.id);
+        const isBestSeller = bestSellerSet.has(item.id);
+        const weightLabel = formatCatalogWeight(item.finalWeight);
 
         return (
             <Card
@@ -512,7 +543,7 @@ function PublicCatalogPage() {
                 radius={20}
                 p={0}
                 shadow="xs"
-                className="catalog-product-card"
+                className="ml-card"
                 onClick={() => openDetailModal(item)}
                 style={{
                     background: theme.cardBg,
@@ -523,73 +554,55 @@ function PublicCatalogPage() {
                     flexDirection: 'column',
                     justifyContent: 'space-between',
                     ...(horizontal
-                        ? { minWidth: 174, maxWidth: 174, flex: '0 0 auto', scrollSnapAlign: 'start' }
+                        ? { minWidth: 180, maxWidth: 180, flex: '0 0 auto', scrollSnapAlign: 'start' }
                         : {}),
                 }}
             >
                 <Box>
-                    <Box
-                        style={{
-                            position: 'relative',
-                            height: horizontal ? 136 : 162,
-                            overflow: 'hidden',
-                            background: theme.accentSoft,
-                        }}
-                    >
-                        {coverUrl ? (
-                            <Image
-                                src={coverUrl}
-                                alt={item.name}
-                                h={horizontal ? 136 : 162}
-                                w="100%"
-                                fit="cover"
-                                className="catalog-card-img"
-                            />
-                        ) : (
-                            <Center h="100%">
-                                <ChefHat size={34} color={theme.muted} strokeWidth={1.5} />
-                            </Center>
-                        )}
-
-                        {gallery.length > 1 && (
-                            <Badge
-                                size="xs"
+                    <CardImageCarousel
+                        images={gallery}
+                        alt={item.name}
+                        height={horizontal ? 142 : 170}
+                        bgColor={theme.accentSoft}
+                        fallbackIcon={<ChefHat size={34} color={theme.muted} strokeWidth={1.5} />}
+                        topLeftSlot={
+                            showBestSellerBadge && isBestSeller ? (
+                                <Badge
+                                    size="xs"
+                                    radius="sm"
+                                    leftSection={<Flame size={10} />}
+                                    style={{
+                                        backgroundColor: theme.accent,
+                                        color: getContrastingTextColor(theme.accent),
+                                        fontWeight: 800,
+                                        boxShadow: '0 2px 8px rgba(0,0,0,0.18)',
+                                    }}
+                                >
+                                    Mais pedido
+                                </Badge>
+                            ) : undefined
+                        }
+                        topRightSlot={
+                            <ActionIcon
+                                variant="filled"
                                 radius="xl"
-                                leftSection={<Images size={10} />}
+                                size="sm"
+                                className={isFav ? 'ml-card-fav-btn is-favorited' : 'ml-card-fav-btn'}
+                                aria-label={isFav ? 'Remover dos favoritos' : 'Favoritar produto'}
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    toggleFavorite(item.id);
+                                }}
                                 style={{
-                                    position: 'absolute',
-                                    top: 9,
-                                    left: 9,
-                                    backgroundColor: 'rgba(20, 20, 22, 0.72)',
-                                    color: '#FFFFFF',
-                                    backdropFilter: 'blur(4px)',
+                                    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+                                    color: isFav ? '#EF4444' : '#78716C',
+                                    boxShadow: '0 2px 10px rgba(0,0,0,0.16)',
                                 }}
                             >
-                                {gallery.length}
-                            </Badge>
-                        )}
-
-                        <ActionIcon
-                            variant="filled"
-                            radius="xl"
-                            size="sm"
-                            aria-label={isFav ? 'Remover dos favoritos' : 'Favoritar produto'}
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                toggleFavorite(item.id);
-                            }}
-                            style={{
-                                position: 'absolute',
-                                top: 9,
-                                right: 9,
-                                backgroundColor: 'rgba(255, 255, 255, 0.94)',
-                                color: isFav ? '#EF4444' : '#78716C',
-                                boxShadow: '0 2px 10px rgba(0,0,0,0.14)',
-                            }}
-                        >
-                            <Heart size={13} fill={isFav ? '#EF4444' : 'none'} />
-                        </ActionIcon>
-                    </Box>
+                                <Heart size={13} fill={isFav ? '#EF4444' : 'none'} />
+                            </ActionIcon>
+                        }
+                    />
 
                     <Box px={12} pt={10}>
                         {item.category && (
@@ -607,6 +620,16 @@ function PublicCatalogPage() {
                         >
                             {item.name}
                         </Text>
+                        {showWeightAndYield && (weightLabel || item.yield > 1) && (
+                            <Text fz={11} c={theme.muted} mt={3} truncate>
+                                {[
+                                    weightLabel,
+                                    item.yield > 1 ? `Rende ${item.yield}` : null,
+                                ]
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                            </Text>
+                        )}
                     </Box>
                 </Box>
 
@@ -786,11 +809,6 @@ function PublicCatalogPage() {
         }
     };
 
-    const detailGallery = detailItem ? getItemGallery(detailItem) : [];
-    const safeDetailIndex = detailGallery.length > 0 ? Math.min(detailImageIndex, detailGallery.length - 1) : 0;
-    const detailActiveUrl = detailGallery[safeDetailIndex];
-    const detailWeightLabel = detailItem ? formatCatalogWeight(detailItem.finalWeight) : null;
-
     return (
         <Box
             mih="100dvh"
@@ -800,6 +818,26 @@ function PublicCatalogPage() {
                 color: theme.text,
             }}
         >
+            {/* Top Announcement Bar (Conditional) */}
+            {catalog.storeAnnouncementBar && catalog.storeAnnouncementBar.trim() && (
+                <Box
+                    px="md"
+                    py={8}
+                    style={{
+                        backgroundColor: theme.accent,
+                        color: getContrastingTextColor(theme.accent),
+                        textAlign: 'center',
+                    }}
+                >
+                    <Group justify="center" gap={6} wrap="nowrap">
+                        <Megaphone size={14} style={{ flexShrink: 0 }} />
+                        <Text fz={12} fw={700} lineClamp={1}>
+                            {catalog.storeAnnouncementBar}
+                        </Text>
+                    </Group>
+                </Box>
+            )}
+
             <Container size="lg" pt={{ base: 'sm', sm: 'md' }}>
                 {/* 1. Compact Brand Header */}
                 <Group justify="space-between" align="center" mb="md" wrap="nowrap" gap="sm">
@@ -1000,11 +1038,13 @@ function PublicCatalogPage() {
                     </Group>
                 </Box>
 
-                {/* 3. Professional Full-Bleed Hero Banner (Conditional) */}
+                {/* 3. Professional Full-Bleed Hero Banner (Custom / Connected Recipe / Featured Carousel) */}
                 {showBanner && (
                     <Box
                         mb="lg"
                         mih={{ base: 205, sm: 285 }}
+                        onMouseEnter={() => setBannerPaused(true)}
+                        onMouseLeave={() => setBannerPaused(false)}
                         style={{
                             position: 'relative',
                             borderRadius: 24,
@@ -1027,6 +1067,7 @@ function PublicCatalogPage() {
                                     backgroundImage: `url(${heroImageUrl})`,
                                     backgroundSize: 'cover',
                                     backgroundPosition: 'center center',
+                                    transition: 'background-image 300ms ease',
                                 }}
                             />
                         ) : (
@@ -1060,27 +1101,34 @@ function PublicCatalogPage() {
                                 c={theme.accent}
                                 style={{ letterSpacing: '0.04em' }}
                             >
-                                {catalog.storeBannerSubtitle || 'Bolos & Doces artesanais'}
+                                {heroSubtitle}
                             </Text>
                             <Title
                                 order={2}
-                                fz={{ base: 26, sm: 40 }}
+                                fz={{ base: 26, sm: 38 }}
                                 fw={900}
                                 c={theme.text}
                                 lh={1.06}
+                                lineClamp={2}
                                 style={{ letterSpacing: '-0.025em' }}
                             >
-                                {catalog.storeBannerTitle || 'A Vida é Mais Doce'}
+                                {heroTitle}
                             </Title>
                             <Text size="sm" c={theme.muted} lineClamp={2} maw={360}>
-                                {catalog.storeBio || 'Feito fresquinho com ingredientes selecionados sob encomenda.'}
+                                {heroDescription}
                             </Text>
                             <Box mt={6}>
                                 <Button
                                     size="md"
                                     radius="xl"
                                     rightSection={<ArrowRight size={16} />}
-                                    onClick={scrollToCatalog}
+                                    onClick={() => {
+                                        if (heroTargetItem) {
+                                            openDetailModal(heroTargetItem);
+                                        } else {
+                                            scrollToCatalog();
+                                        }
+                                    }}
                                     styles={{
                                         root: {
                                             backgroundColor: theme.primary,
@@ -1090,16 +1138,94 @@ function PublicCatalogPage() {
                                         },
                                     }}
                                 >
-                                    Pedir Agora
+                                    {heroTargetItem ? 'Ver Produto' : 'Pedir Agora'}
                                 </Button>
                             </Box>
                         </Stack>
+
+                        {bannerMode === 'featured-carousel' && bannerSlides.length > 1 && (
+                            <>
+                                <ActionIcon
+                                    radius="xl"
+                                    size="sm"
+                                    variant="filled"
+                                    aria-label="Slide anterior"
+                                    onClick={() =>
+                                        setBannerSlideIdx(
+                                            (prev) => (prev - 1 + bannerSlides.length) % bannerSlides.length
+                                        )
+                                    }
+                                    style={{
+                                        position: 'absolute',
+                                        top: '50%',
+                                        right: 52,
+                                        transform: 'translateY(-50%)',
+                                        zIndex: 3,
+                                        backgroundColor: 'rgba(255, 255, 255, 0.88)',
+                                        color: '#1C1917',
+                                    }}
+                                >
+                                    <ChevronLeft size={15} />
+                                </ActionIcon>
+                                <ActionIcon
+                                    radius="xl"
+                                    size="sm"
+                                    variant="filled"
+                                    aria-label="Próximo slide"
+                                    onClick={() =>
+                                        setBannerSlideIdx((prev) => (prev + 1) % bannerSlides.length)
+                                    }
+                                    style={{
+                                        position: 'absolute',
+                                        top: '50%',
+                                        right: 14,
+                                        transform: 'translateY(-50%)',
+                                        zIndex: 3,
+                                        backgroundColor: 'rgba(255, 255, 255, 0.88)',
+                                        color: '#1C1917',
+                                    }}
+                                >
+                                    <ChevronRight size={15} />
+                                </ActionIcon>
+                                <Group
+                                    gap={6}
+                                    style={{
+                                        position: 'absolute',
+                                        bottom: 12,
+                                        right: 18,
+                                        zIndex: 3,
+                                        backgroundColor: 'rgba(15, 23, 42, 0.45)',
+                                        padding: '4px 8px',
+                                        borderRadius: 999,
+                                    }}
+                                >
+                                    {bannerSlides.map((slide, idx) => (
+                                        <Box
+                                            key={slide.id}
+                                            role="button"
+                                            tabIndex={-1}
+                                            aria-label={`Destaque ${idx + 1}`}
+                                            onClick={() => setBannerSlideIdx(idx)}
+                                            style={{
+                                                width: idx === safeSlideIdx ? 16 : 6,
+                                                height: 6,
+                                                borderRadius: 999,
+                                                backgroundColor:
+                                                    idx === safeSlideIdx ? theme.primary : 'rgba(255,255,255,0.6)',
+                                                cursor: 'pointer',
+                                                transition: 'all 160ms ease',
+                                            }}
+                                        />
+                                    ))}
+                                </Group>
+                            </>
+                        )}
                     </Box>
                 )}
 
-                {/* 4. Horizontal Categories Strip (Custom Image or Default Icon) */}
+                {/* 4. Horizontal Categories Strip (Borderless PNG / Clean Icons + Active Underline) */}
                 {categoriesList.length > 1 && (
-                    <Box className="catalog-scroll-row" mb="lg">
+                    <Box className="catalog-scroll-row" mb="lg" pt={4}>
                         {categoriesList.map((cat) => {
                             const isActive = selectedCategory.toLowerCase() === cat.name.toLowerCase();
                             const visual = getCategoryVisual(cat.name);
@@ -1108,58 +1234,62 @@ function PublicCatalogPage() {
                             return (
                                 <UnstyledButton
                                     key={cat.name}
+                                    className="catalog-category-btn"
                                     onClick={() => setSelectedCategory(cat.name)}
                                     style={{
                                         flex: '0 0 auto',
-                                        minWidth: 88,
-                                        maxWidth: 102,
-                                        padding: '10px 8px',
-                                        borderRadius: 18,
-                                        backgroundColor: isActive ? theme.accentSoft : theme.cardBg,
-                                        border: isActive ? `2px solid ${theme.accentBorder}` : `1px solid ${theme.cardBorder}`,
-                                        boxShadow: '0 2px 10px rgba(0, 0, 0, 0.04)',
+                                        minWidth: 74,
+                                        maxWidth: 96,
+                                        padding: '4px 6px',
                                         display: 'flex',
                                         flexDirection: 'column',
                                         alignItems: 'center',
                                         gap: 6,
-                                        transition: 'all 150ms ease',
+                                        opacity: isActive ? 1 : 0.85,
                                     }}
                                 >
                                     {cat.imageUrl ? (
-                                        <Box
-                                            style={{
-                                                width: 46,
-                                                height: 46,
-                                                borderRadius: 14,
-                                                overflow: 'hidden',
-                                                border: `1px solid ${theme.cardBorder}`,
-                                            }}
-                                        >
-                                            <Image src={cat.imageUrl} alt={cat.name} w={46} h={46} fit="cover" />
-                                        </Box>
+                                        <Center style={{ width: 54, height: 54 }}>
+                                            <img
+                                                src={cat.imageUrl}
+                                                alt={cat.name}
+                                                style={{
+                                                    width: 52,
+                                                    height: 52,
+                                                    objectFit: 'contain',
+                                                    display: 'block',
+                                                    filter: isActive ? 'drop-shadow(0 4px 8px rgba(0,0,0,0.16))' : 'none',
+                                                }}
+                                            />
+                                        </Center>
                                     ) : (
-                                        <Center
-                                            style={{
-                                                width: 46,
-                                                height: 46,
-                                                borderRadius: 14,
-                                                backgroundColor: visual.bg,
-                                                color: visual.color,
-                                            }}
-                                        >
-                                            <IconComponent size={22} strokeWidth={2} />
+                                        <Center style={{ width: 54, height: 54 }}>
+                                            <IconComponent
+                                                size={30}
+                                                strokeWidth={isActive ? 2.2 : 1.75}
+                                                color={isActive ? theme.accent : visual.color}
+                                            />
                                         </Center>
                                     )}
                                     <Text
-                                        fz={11}
+                                        fz={12}
                                         fw={isActive ? 800 : 600}
-                                        c={theme.text}
+                                        c={isActive ? theme.accent : theme.text}
                                         ta="center"
                                         lh={1.15}
                                         lineClamp={1}
                                     >
                                         {cat.name}
                                     </Text>
+                                    <Box
+                                        style={{
+                                            width: isActive ? 26 : 0,
+                                            height: 3,
+                                            borderRadius: 999,
+                                            backgroundColor: theme.accent,
+                                            transition: 'width 160ms ease',
+                                        }}
+                                    />
                                 </UnstyledButton>
                             );
                         })}
@@ -1328,296 +1458,22 @@ function PublicCatalogPage() {
                 </Text>
             </Container>
 
-            {/* Larger, Uncropped Professional Product Detail Modal */}
-            <Modal
-                opened={Boolean(detailItem)}
+            {/* Mercado Livre Style Product Detail Modal + Hover Zoom + Fullscreen Lightbox */}
+            <CatalogProductDetailModal
+                item={detailItem}
                 onClose={() => setDetailItem(null)}
-                centered
-                size="xl"
-                radius={24}
-                padding={0}
-                withCloseButton
-                styles={{
-                    header: { position: 'absolute', top: 10, right: 10, zIndex: 20, background: 'transparent' },
-                    close: {
-                        backgroundColor: 'rgba(255,255,255,0.92)',
-                        color: '#1C1917',
-                        borderRadius: '50%',
-                        boxShadow: '0 2px 10px rgba(0,0,0,0.16)',
-                    },
-                    content: {
-                        overflow: 'hidden',
-                        backgroundColor: theme.cardBg,
-                        color: theme.text,
-                    },
-                }}
-            >
-                {detailItem && (
-                    <SimpleGrid cols={{ base: 1, md: 2 }} spacing={0}>
-                        {/* Left column: Uncropped Image Stage + Thumbnails */}
-                        <Box style={{ backgroundColor: theme.isDark ? '#141416' : '#FAF7F2', height: '100%', display: 'flex', flexDirection: 'column' }}>
-                                <Box
-                                    h={{ base: 300, sm: 360, md: 420 }}
-                                    style={{
-                                        position: 'relative',
-                                        overflow: 'hidden',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center',
-                                    }}
-                                    onTouchStart={(e) => {
-                                        touchStartX.current = e.touches[0]?.clientX ?? null;
-                                    }}
-                                    onTouchEnd={(e) => {
-                                        if (touchStartX.current === null || detailGallery.length <= 1) return;
-                                        const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
-                                        const diff = endX - touchStartX.current;
-                                        if (Math.abs(diff) > 40) {
-                                            setDetailImageIndex((prev) =>
-                                                diff < 0
-                                                    ? (prev + 1) % detailGallery.length
-                                                    : (prev - 1 + detailGallery.length) % detailGallery.length
-                                            );
-                                        }
-                                        touchStartX.current = null;
-                                    }}
-                                >
-                                    {detailActiveUrl ? (
-                                        <>
-                                            {/* Soft blurred backdrop so full uncropped image sits cleanly */}
-                                            <Box
-                                                style={{
-                                                    position: 'absolute',
-                                                    inset: -20,
-                                                    backgroundImage: `url(${detailActiveUrl})`,
-                                                    backgroundSize: 'cover',
-                                                    backgroundPosition: 'center',
-                                                    filter: 'blur(22px)',
-                                                    opacity: theme.isDark ? 0.22 : 0.28,
-                                                    transform: 'scale(1.1)',
-                                                }}
-                                            />
-                                            <img
-                                                src={detailActiveUrl}
-                                                alt={detailItem.name}
-                                                style={{
-                                                    position: 'relative',
-                                                    zIndex: 1,
-                                                    maxWidth: '100%',
-                                                    maxHeight: '100%',
-                                                    width: 'auto',
-                                                    height: 'auto',
-                                                    objectFit: 'contain',
-                                                    padding: 12,
-                                                    borderRadius: 16,
-                                                }}
-                                            />
-                                        </>
-                                    ) : (
-                                        <Center h="100%">
-                                            <ChefHat size={56} color={theme.muted} strokeWidth={1.4} />
-                                        </Center>
-                                    )}
-
-                                    {detailGallery.length > 1 && (
-                                        <>
-                                            <ActionIcon
-                                                radius="xl"
-                                                size="lg"
-                                                variant="filled"
-                                                aria-label="Foto anterior"
-                                                onClick={() =>
-                                                    setDetailImageIndex((prev) => (prev - 1 + detailGallery.length) % detailGallery.length)
-                                                }
-                                                style={{
-                                                    position: 'absolute',
-                                                    top: '50%',
-                                                    left: 12,
-                                                    zIndex: 5,
-                                                    transform: 'translateY(-50%)',
-                                                    backgroundColor: 'rgba(255,255,255,0.9)',
-                                                    color: '#1C1917',
-                                                    boxShadow: '0 2px 10px rgba(0,0,0,0.16)',
-                                                }}
-                                            >
-                                                <ChevronLeft size={19} />
-                                            </ActionIcon>
-                                            <ActionIcon
-                                                radius="xl"
-                                                size="lg"
-                                                variant="filled"
-                                                aria-label="Próxima foto"
-                                                onClick={() =>
-                                                    setDetailImageIndex((prev) => (prev + 1) % detailGallery.length)
-                                                }
-                                                style={{
-                                                    position: 'absolute',
-                                                    top: '50%',
-                                                    right: 12,
-                                                    zIndex: 5,
-                                                    transform: 'translateY(-50%)',
-                                                    backgroundColor: 'rgba(255,255,255,0.9)',
-                                                    color: '#1C1917',
-                                                    boxShadow: '0 2px 10px rgba(0,0,0,0.16)',
-                                                }}
-                                            >
-                                                <ChevronRight size={19} />
-                                            </ActionIcon>
-                                            <Badge
-                                                size="sm"
-                                                radius="xl"
-                                                style={{
-                                                    position: 'absolute',
-                                                    bottom: 12,
-                                                    right: 12,
-                                                    zIndex: 5,
-                                                    backgroundColor: 'rgba(20, 20, 22, 0.78)',
-                                                    color: '#FFFFFF',
-                                                }}
-                                            >
-                                                {safeDetailIndex + 1} / {detailGallery.length}
-                                            </Badge>
-                                        </>
-                                    )}
-                                </Box>
-
-                                {detailGallery.length > 1 && (
-                                    <Group gap={8} p="sm" wrap="nowrap" style={{ overflowX: 'auto', borderTop: `1px solid ${theme.cardBorder}` }}>
-                                        {detailGallery.map((url, idx) => (
-                                            <UnstyledButton
-                                                key={`${url}-${idx}`}
-                                                onClick={() => setDetailImageIndex(idx)}
-                                                style={{
-                                                    borderRadius: 10,
-                                                    overflow: 'hidden',
-                                                    border: idx === safeDetailIndex ? `2.5px solid ${theme.accentBorder}` : `2px solid transparent`,
-                                                    flexShrink: 0,
-                                                    opacity: idx === safeDetailIndex ? 1 : 0.7,
-                                                }}
-                                            >
-                                                <Image src={url} alt={`Miniatura ${idx + 1}`} w={56} h={56} fit="cover" />
-                                            </UnstyledButton>
-                                        ))}
-                                    </Group>
-                                )}
-                            </Box>
-
-                        {/* Right column: Product Info & Actions */}
-                        <Stack gap="md" p={{ base: 'lg', md: 'xl' }} h="100%" justify="space-between">
-                                <Stack gap="sm">
-                                    <Group gap="xs" wrap="wrap">
-                                        {detailItem.category && (
-                                            <Badge
-                                                radius="xl"
-                                                size="md"
-                                                style={{ backgroundColor: theme.accentSoft, color: theme.accent }}
-                                            >
-                                                {detailItem.category}
-                                            </Badge>
-                                        )}
-                                        {detailWeightLabel && (
-                                            <Badge variant="light" color="gray" radius="xl" size="md" leftSection={<Weight size={12} />}>
-                                                {detailWeightLabel}
-                                            </Badge>
-                                        )}
-                                    </Group>
-
-                                    <Box>
-                                        <Title order={2} fz={{ base: 22, md: 26 }} fw={800} c={theme.text} lh={1.2}>
-                                            {detailItem.name}
-                                        </Title>
-                                        <Text fz={28} fw={900} c={theme.priceColor} mt={6}>
-                                            {formatCurrency(detailItem.finalPrice)}
-                                            {detailItem.yield > 1 && (
-                                                <Text span size="xs" fw={500} c={theme.muted}> / unid.</Text>
-                                            )}
-                                        </Text>
-                                    </Box>
-
-                                    <Divider color={theme.cardBorder} />
-
-                                    {detailItem.description ? (
-                                        <Text size="sm" c={theme.muted} lh={1.65} style={{ whiteSpace: 'pre-line' }}>
-                                            {detailItem.description}
-                                        </Text>
-                                    ) : (
-                                        <Text size="sm" c={theme.muted} fs="italic">
-                                            Preparado artesanalmente com ingredientes selecionados.
-                                        </Text>
-                                    )}
-                                </Stack>
-
-                                <Stack gap="sm" pt="md" style={{ borderTop: `1px solid ${theme.cardBorder}` }}>
-                                    <Group justify="space-between" align="center" wrap="wrap" gap="sm">
-                                        <Group
-                                            gap={8}
-                                            px={12}
-                                            py={6}
-                                            style={{
-                                                borderRadius: 999,
-                                                backgroundColor: theme.accentSoft,
-                                                border: `1px solid ${theme.cardBorder}`,
-                                            }}
-                                        >
-                                            <ActionIcon
-                                                size="sm"
-                                                radius="xl"
-                                                variant="subtle"
-                                                c={theme.text}
-                                                onClick={() => setDetailQty((q) => Math.max(1, q - 1))}
-                                            >
-                                                <Minus size={15} />
-                                            </ActionIcon>
-                                            <Text fw={800} size="sm" w={24} ta="center" c={theme.text}>
-                                                {detailQty}
-                                            </Text>
-                                            <ActionIcon
-                                                size="sm"
-                                                radius="xl"
-                                                variant="subtle"
-                                                c={theme.text}
-                                                onClick={() => setDetailQty((q) => q + 1)}
-                                            >
-                                                <Plus size={15} />
-                                            </ActionIcon>
-                                        </Group>
-
-                                        <Button
-                                            radius="xl"
-                                            size="md"
-                                            style={{
-                                                flex: 1,
-                                                backgroundColor: theme.primary,
-                                                color: theme.primaryText,
-                                                fontWeight: 800,
-                                            }}
-                                            leftSection={<ShoppingBag size={17} />}
-                                            onClick={() => {
-                                                addToBag(detailItem, detailQty);
-                                                setDetailItem(null);
-                                            }}
-                                        >
-                                            Adicionar ({formatCurrency(detailItem.finalPrice * detailQty)})
-                                        </Button>
-                                    </Group>
-
-                                    {whatsappPhone && (
-                                        <Button
-                                            fullWidth
-                                            radius="xl"
-                                            size="md"
-                                            color="emerald"
-                                            leftSection={<MessageCircle size={17} />}
-                                            onClick={() => handleOrderSingleItem(detailItem, detailQty)}
-                                        >
-                                            Pedir direto no WhatsApp
-                                        </Button>
-                                    )}
-                                </Stack>
-                            </Stack>
-                    </SimpleGrid>
-                )}
-            </Modal>
+                theme={theme}
+                storeName={catalog.storeName}
+                logoUrl={logoUrl}
+                whatsappPhone={whatsappPhone}
+                isFavorite={detailItem ? favorites.includes(detailItem.id) : false}
+                onToggleFavorite={toggleFavorite}
+                isBestSeller={detailItem ? bestSellerSet.has(detailItem.id) : false}
+                showBestSellerBadge={showBestSellerBadge}
+                showWeightAndYield={showWeightAndYield}
+                onAddToBag={addToBag}
+                onOrderWhatsApp={handleOrderSingleItem}
+            />
 
             {/* Floating Bag Bar */}
             {totalBagCount > 0 && (

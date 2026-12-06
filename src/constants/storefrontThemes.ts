@@ -1,10 +1,21 @@
+import type { StoreCustomColors } from '../services/api';
+
 export type StorefrontThemeId =
     | 'sweet-gold'
     | 'berry-rose'
     | 'chocolate-caramel'
     | 'emerald-artisan'
     | 'lavender-dream'
-    | 'classic-noir';
+    | 'classic-noir'
+    | 'custom';
+
+export const DEFAULT_CUSTOM_COLORS: StoreCustomColors = {
+    pageBg: '#FCF9F0',
+    cardBg: '#FFFFFF',
+    primary: '#FACC15',
+    accent: '#EA580C',
+    text: '#1C1917',
+};
 
 export interface StorefrontTheme {
     id: StorefrontThemeId;
@@ -178,9 +189,103 @@ export const STOREFRONT_THEMES: StorefrontTheme[] = [
     },
 ];
 
-export function getStorefrontTheme(themeId?: string | null): StorefrontTheme {
+const HEX_RE = /^#[0-9A-Fa-f]{6}$/;
+
+function sanitizeHex(value: string | undefined | null, fallback: string): string {
+    if (!value) return fallback;
+    const trimmed = value.trim();
+    return HEX_RE.test(trimmed) ? trimmed.toUpperCase() : fallback;
+}
+
+function hexToRgb(hex: string): [number, number, number] {
+    const clean = hex.replace('#', '');
+    const num = parseInt(clean, 16);
+    return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+}
+
+function rgbToHex(r: number, g: number, b: number): string {
+    const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
     return (
-        STOREFRONT_THEMES.find((t) => t.id === themeId?.toLowerCase()) ||
-        STOREFRONT_THEMES[0]
+        '#' +
+        [clamp(r), clamp(g), clamp(b)]
+            .map((v) => v.toString(16).padStart(2, '0'))
+            .join('')
+            .toUpperCase()
     );
+}
+
+function mixHex(hexA: string, hexB: string, weightB: number): string {
+    const [r1, g1, b1] = hexToRgb(hexA);
+    const [r2, g2, b2] = hexToRgb(hexB);
+    const w = Math.max(0, Math.min(1, weightB));
+    return rgbToHex(r1 + (r2 - r1) * w, g1 + (g2 - g1) * w, b1 + (b2 - b1) * w);
+}
+
+function getRelativeLuminance(hex: string): number {
+    const [r, g, b] = hexToRgb(hex).map((v) => {
+        const s = v / 255;
+        return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+export function getContrastingTextColor(bgHex: string): string {
+    return getRelativeLuminance(bgHex) > 0.42 ? '#1C1917' : '#FFFFFF';
+}
+
+export function buildCustomStorefrontTheme(colors?: StoreCustomColors | null): StorefrontTheme {
+    const pageBg = sanitizeHex(colors?.pageBg, DEFAULT_CUSTOM_COLORS.pageBg);
+    const cardBg = sanitizeHex(colors?.cardBg, DEFAULT_CUSTOM_COLORS.cardBg);
+    const primary = sanitizeHex(colors?.primary, DEFAULT_CUSTOM_COLORS.primary);
+    const accent = sanitizeHex(colors?.accent, DEFAULT_CUSTOM_COLORS.accent);
+    const text = sanitizeHex(colors?.text, DEFAULT_CUSTOM_COLORS.text);
+
+    const isDark = getRelativeLuminance(pageBg) < 0.28;
+    const cardBorder = mixHex(cardBg, text, isDark ? 0.16 : 0.1);
+    const heroStart = mixHex(pageBg, primary, isDark ? 0.12 : 0.08);
+    const heroEnd = mixHex(pageBg, accent, isDark ? 0.18 : 0.14);
+    const heroBorder = mixHex(pageBg, accent, isDark ? 0.28 : 0.2);
+    const primaryText = getContrastingTextColor(primary);
+    const accentSoft = mixHex(cardBg, primary, isDark ? 0.18 : 0.14);
+    const muted = mixHex(text, cardBg, 0.42);
+    const promoEnd = mixHex(primary, accent, 0.25);
+    const promoBadgeBg = accent;
+    const promoBadgeText = getContrastingTextColor(promoBadgeBg);
+    const [sr, sg, sb] = hexToRgb(heroStart);
+
+    return {
+        id: 'custom',
+        name: 'Personalizada',
+        description: 'Cores escolhidas livremente por você',
+        isDark,
+        pageBg,
+        cardBg,
+        cardBorder,
+        heroBg: `linear-gradient(135deg, ${heroStart} 0%, ${heroEnd} 100%)`,
+        heroBorder,
+        primary,
+        primaryText,
+        accent,
+        accentSoft,
+        accentBorder: accent,
+        priceColor: isDark ? primary : text,
+        text,
+        muted,
+        promoBg: `linear-gradient(135deg, ${primary} 0%, ${promoEnd} 100%)`,
+        promoTextColor: primaryText,
+        promoBadgeBg,
+        promoBadgeText,
+        scrimColor: `${sr}, ${sg}, ${sb}`,
+    };
+}
+
+export function getStorefrontTheme(
+    themeId?: string | null,
+    customColors?: StoreCustomColors | null
+): StorefrontTheme {
+    const normalized = themeId?.toLowerCase();
+    if (normalized === 'custom') {
+        return buildCustomStorefrontTheme(customColors);
+    }
+    return STOREFRONT_THEMES.find((t) => t.id === normalized) || STOREFRONT_THEMES[0];
 }
