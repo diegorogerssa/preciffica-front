@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { api, type Product, type Recipe, type RecipeImage, type StoreCategory, type GlobalSettings } from '../services/api';
 import { CATALOG_CATEGORIES } from '../constants/catalogCategories';
+import { CardImageCarousel } from '../components/CardImageCarousel';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { formatCurrency, toNumeric, DECIMAL_SEPARATORS } from '../utils/format';
 
@@ -1406,6 +1407,15 @@ function Recipes() {
                         const margin = sellPrice > 0
                             ? Math.round(((sellPrice - (recipe.cost || 0)) / sellPrice) * 100)
                             : 0;
+                        const recipeGallery =
+                            recipe.images && recipe.images.length > 0
+                                ? [...recipe.images]
+                                      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+                                      .map((img) => img.url)
+                                      .filter(Boolean)
+                                : recipe.imageUrl
+                                    ? [recipe.imageUrl]
+                                    : [];
 
                         return (
                             <Card
@@ -1413,21 +1423,17 @@ function Recipes() {
                                 withBorder
                                 radius="md"
                                 p="lg"
+                                className="ml-card"
                                 style={{ cursor: 'pointer', overflow: 'hidden' }}
                                 onClick={() => setSelectedRecipe(recipe)}
                             >
-                                {recipe.imageUrl && (
-                                    <Card.Section mb="md" style={{ position: 'relative' }}>
-                                        <Image src={recipe.imageUrl} h={150} alt={recipe.name} fit="cover" />
-                                        {(recipe.images?.length ?? 0) > 1 && (
-                                            <Badge
-                                                size="xs"
-                                                color="dark"
-                                                style={{ position: 'absolute', bottom: 8, right: 8, opacity: 0.85 }}
-                                            >
-                                                {recipe.images?.length} fotos
-                                            </Badge>
-                                        )}
+                                {recipeGallery.length > 0 && (
+                                    <Card.Section mb="md">
+                                        <CardImageCarousel
+                                            images={recipeGallery}
+                                            alt={recipe.name}
+                                            height={165}
+                                        />
                                     </Card.Section>
                                 )}
                                 <Group justify="space-between" align="flex-start" mb="xs" wrap="nowrap">
@@ -1499,15 +1505,28 @@ function Recipes() {
             >
                 {selectedRecipe && (
                     <Stack gap="md">
-                        {selectedRecipe.imageUrl && (
-                            <Image
-                                src={selectedRecipe.imageUrl}
-                                alt={selectedRecipe.name}
-                                h={180}
-                                radius="md"
-                                fit="cover"
-                            />
-                        )}
+                        {(() => {
+                            const detailGallery =
+                                selectedRecipe.images && selectedRecipe.images.length > 0
+                                    ? [...selectedRecipe.images]
+                                          .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+                                          .map((img) => img.url)
+                                          .filter(Boolean)
+                                    : selectedRecipe.imageUrl
+                                        ? [selectedRecipe.imageUrl]
+                                        : [];
+
+                            if (detailGallery.length === 0) return null;
+                            return (
+                                <Box style={{ borderRadius: 12, overflow: 'hidden' }}>
+                                    <CardImageCarousel
+                                        images={detailGallery}
+                                        alt={selectedRecipe.name}
+                                        height={210}
+                                    />
+                                </Box>
+                            );
+                        })()}
 
                         {!settings.autoRecalculateRecipeCost && selectedRecipe.hasOutdatedIngredientCost && (
                             <Alert color="yellow" icon={<AlertTriangle size={16} />} title="Preço de insumo atualizado">

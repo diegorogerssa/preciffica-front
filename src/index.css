@@ -540,3 +540,76 @@ body {
     transform: scale(1.05);
   }
 }
+
+/* Mercado Livre style inline card carousel & hover-only actions */
+.ml-card {
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+
+.ml-card-nav-btn {
+  opacity: 0;
+  transition: opacity 150ms ease, transform 150ms ease;
+}
+
+.ml-card-fav-btn {
+  opacity: 1;
+  transition: opacity 150ms ease, transform 150ms ease;
+}
+
+@media (hover: hover) {
+  .ml-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 26px rgba(15, 23, 42, 0.1);
+  }
+
+  .ml-card:hover .ml-card-nav-btn {
+    opacity: 1;
+  }
+
+  .ml-card-fav-btn {
+    opacity: 0;
+  }
+
+  .ml-card:hover .ml-card-fav-btn,
+  .ml-card-fav-btn.is-favorited {
+    opacity: 1;
+  }
+}
+
+/* Borderless category items (no enclosing card/box) */
+.catalog-category-btn {
+  transition: transform 160ms ease, opacity 160ms ease;
+}
+
+@media (hover: hover) {
+  .catalog-category-btn:hover {
+    transform: translateY(-2px);
+  }
+}
+
+/* Mercado Livre style 3-column detail grid */
+.ml-detail-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 992px) {
+  .ml-detail-grid {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) 288px;
+    align-items: stretch;
+  }
+}
+
+/* Storefront admin split layout (tabs left + live preview right on desktop) */
+.storefront-layout-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+@media (min-width: 1120px) {
+  .storefront-layout-grid {
+    grid-template-columns: minmax(0, 1.35fr) minmax(360px, 0.9fr);
+  }
+}
