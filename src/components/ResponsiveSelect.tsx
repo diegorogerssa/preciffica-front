@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Box, Button, Modal, Select, Stack, Text } from '@mantine/core';
+import { useState, type CSSProperties } from 'react';
+import { Box, Button, Modal, Select, Stack, Text, type StyleProp } from '@mantine/core';
 import { Check, ChevronDown } from 'lucide-react';
 
 export interface ResponsiveSelectOption {
@@ -12,8 +12,11 @@ interface ResponsiveSelectProps {
     description?: string;
     placeholder?: string;
     required?: boolean;
+    clearable?: boolean;
     error?: string | null;
     size?: 'xs' | 'sm' | 'md';
+    w?: StyleProp<string | number>;
+    style?: CSSProperties;
     value: string | null;
     data: (string | ResponsiveSelectOption)[];
     onChange: (value: string | null) => void;
@@ -25,8 +28,11 @@ export function ResponsiveSelect({
     description,
     placeholder = 'Selecione...',
     required,
+    clearable,
     error,
     size = 'sm',
+    w,
+    style,
     value,
     data,
     onChange,
@@ -41,13 +47,14 @@ export function ResponsiveSelect({
         normalizedOptions.find((o) => o.value === value)?.label || placeholder;
 
     return (
-        <>
+        <Box w={w} style={style}>
             <Box visibleFrom="sm">
                 <Select
                     label={label}
                     description={description}
                     placeholder={placeholder}
                     required={required}
+                    clearable={clearable}
                     error={error}
                     size={size}
                     data={normalizedOptions}
@@ -126,6 +133,20 @@ export function ResponsiveSelect({
                             </Button>
                         );
                     })}
+                    {clearable && value && (
+                        <Button
+                            type="button"
+                            variant="subtle"
+                            color="red"
+                            size="sm"
+                            onClick={() => {
+                                onChange(null);
+                                setMobileModalOpen(false);
+                            }}
+                        >
+                            Limpar seleção
+                        </Button>
+                    )}
                     <Button
                         type="button"
                         variant="default"
@@ -137,6 +158,6 @@ export function ResponsiveSelect({
                     </Button>
                 </Stack>
             </Modal>
-        </>
+        </Box>
     );
 }
