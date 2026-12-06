@@ -3,7 +3,7 @@ import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import { ActionIcon, Alert, Box, Button, Divider, Group, Text, Tooltip } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import {
-    LayoutDashboard, Package, ChefHat, ShoppingCart, Users, Settings, LogOut, Mail
+    LayoutDashboard, Package, ChefHat, ShoppingCart, Users, Settings, LogOut, Mail, Store
 } from 'lucide-react';
 import { InstallAppButton, IosInstallBanner } from './InstallAppPrompt';
 import { useAuth } from '../contexts/authContextDef';
@@ -66,6 +66,7 @@ function Layout() {
         { path: '/recipes', icon: ChefHat, label: 'Receitas', shortLabel: 'Receitas' },
         { path: '/products', icon: Package, label: 'Ingredientes', shortLabel: 'Insumos' },
         { path: '/clients', icon: Users, label: 'Clientes', shortLabel: 'Clientes' },
+        { path: '/vitrine', icon: Store, label: 'Vitrine', shortLabel: 'Vitrine' },
     ];
 
     return (
