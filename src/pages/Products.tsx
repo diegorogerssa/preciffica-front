@@ -1,11 +1,11 @@
 import { useState, useEffect, useMemo } from 'react';
 import {
-    Button, TextInput, NumberInput, Select, Table, Modal, Drawer,
+    Button, TextInput, NumberInput, Select, Table, Modal, Drawer, Checkbox,
     Badge, Group, Stack, Card, Text, Title, ActionIcon, Box, Loader, Alert, SimpleGrid, Divider
 } from '@mantine/core';
 import {
     Plus, Search, Package, Store, Eye, Pencil, Trash2, TrendingUp,
-    History, AlertTriangle, RefreshCw, Check, ChevronDown
+    History, AlertTriangle, RefreshCw, Check, ChevronDown, CheckSquare, X
 } from 'lucide-react';
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip } from 'recharts';
 import { api, type Product, type PriceHistoryItem } from '../services/api';
@@ -15,9 +15,7 @@ import { formatCurrency, toNumeric, DECIMAL_SEPARATORS } from '../utils/format';
 
 const UNIT_OPTIONS = [
     { value: 'g', label: 'Gramas (g)' },
-    { value: 'kg', label: 'Quilogramas (kg)' },
     { value: 'ml', label: 'Mililitros (ml)' },
-    { value: 'l', label: 'Litros (l)' },
     { value: 'un', label: 'Unidade (un)' },
 ];
 
@@ -37,12 +35,14 @@ function Products() {
         name: string;
         packageQuantity: number | string;
         unit: string;
+        unitWeightGrams: number | string;
         supplier: string;
         price: number | string;
     }>({
         name: '',
         packageQuantity: '',
         unit: 'g',
+        unitWeightGrams: '',
         supplier: '',
         price: '',
     });
@@ -63,6 +63,10 @@ function Products() {
     const [updatingPrice, setUpdatingPrice] = useState(false);
     const [deleteProductId, setDeleteProductId] = useState<number | null>(null);
     const [deleting, setDeleting] = useState(false);
+    const [selectionMode, setSelectionMode] = useState(false);
+    const [selectedProductIds, setSelectedProductIds] = useState<number[]>([]);
+    const [bulkDeleteConfirmOpen, setBulkDeleteConfirmOpen] = useState(false);
+    const [bulkDeleting, setBulkDeleting] = useState(false);
 
     useEffect(() => {
         loadProducts();
@@ -103,7 +107,7 @@ function Products() {
 
     const openCreateModal = () => {
         setEditingProduct(null);
-        setForm({ name: '', packageQuantity: '', unit: 'g', supplier: '', price: '' });
+        setForm({ name: '', packageQuantity: '', unit: 'g', unitWeightGrams: '', supplier: '', price: '' });
         setModalOpened(true);
     };
 
@@ -113,6 +117,7 @@ function Products() {
             name: product.name,
             packageQuantity: product.packageQuantity,
             unit: product.unit || 'g',
+            unitWeightGrams: product.unitWeightGrams && product.unitWeightGrams > 0 ? product.unitWeightGrams : '',
             supplier: product.supplier || '',
             price: product.price > 0 ? product.price : '',
         });
@@ -123,6 +128,7 @@ function Products() {
         e.preventDefault();
         const pkgQty = toNumeric(form.packageQuantity);
         const priceVal = toNumeric(form.price);
+        const unitWeightVal = toNumeric(form.unitWeightGrams);
 
         if (pkgQty <= 0) {
             notifications.show({
@@ -138,6 +144,10 @@ function Products() {
             name: form.name,
             packageQuantity: pkgQty,
             unit: form.unit,
+            unitWeightGrams:
+                form.unit === 'un' && unitWeightVal > 0
+                    ? Number(unitWeightVal.toFixed(2))
+                    : null,
             supplier: form.supplier,
             price: priceVal,
         };
@@ -176,20 +186,80 @@ function Products() {
         if (!deleteProductId) return;
         setDeleting(true);
         try {
-            await api.deleteProduct(deleteProductId);
+            const res = await api.deleteProduct(deleteProductId);
+            if (!res.isSuccess) {
+                throw new Error(res.message || 'Não foi possível excluir este ingrediente.');
+            }
             if (selectedProduct?.id === deleteProductId) setSelectedProduct(null);
             setDeleteProductId(null);
             notifications.show({ title: 'Sucesso', message: 'Ingrediente excluído com sucesso.', color: 'emerald' });
             await loadProducts();
         } catch (error) {
             console.error('Error deleting product:', error);
+            setDeleteProductId(null);
             notifications.show({
                 title: 'Não foi possível excluir',
                 message: error instanceof Error ? error.message : 'Erro ao excluir ingrediente.',
                 color: 'red',
+                autoClose: 6000,
             });
         } finally {
             setDeleting(false);
+        }
+    };
+
+    const toggleSelectProduct = (id: number) => {
+        setSelectedProductIds((prev) =>
+            prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+        );
+    };
+
+    const handleBulkDeleteProducts = async () => {
+        if (selectedProductIds.length === 0) return;
+        setBulkDeleting(true);
+        try {
+            const res = await api.bulkDeleteProducts(selectedProductIds);
+            if (!res.isSuccess || !res.data) {
+                throw new Error(res.message || 'Erro ao excluir ingredientes selecionados.');
+            }
+            const { deletedCount, skippedItems } = res.data;
+            if (selectedProduct && !skippedItems.some((s) => s.id === selectedProduct.id) && selectedProductIds.includes(selectedProduct.id)) {
+                setSelectedProduct(null);
+            }
+            setBulkDeleteConfirmOpen(false);
+            setSelectedProductIds([]);
+            setSelectionMode(false);
+            await loadProducts();
+
+            if (skippedItems.length === 0) {
+                notifications.show({
+                    title: 'Exclusão concluída',
+                    message: `${deletedCount} ingrediente(s) excluído(s) com sucesso.`,
+                    color: 'emerald',
+                });
+            } else {
+                const details = skippedItems
+                    .slice(0, 4)
+                    .map((s) => `${s.name} (${s.reason})`)
+                    .join(' · ');
+                const suffix = skippedItems.length > 4 ? ` e mais ${skippedItems.length - 4}` : '';
+                notifications.show({
+                    title: `${deletedCount} excluído(s) · ${skippedItems.length} mantido(s)`,
+                    message: `Não puderam ser excluídos: ${details}${suffix}`,
+                    color: deletedCount > 0 ? 'yellow' : 'red',
+                    autoClose: 8000,
+                });
+            }
+        } catch (err) {
+            setBulkDeleteConfirmOpen(false);
+            notifications.show({
+                title: 'Não foi possível excluir',
+                message: err instanceof Error ? err.message : 'Erro ao excluir ingredientes em massa.',
+                color: 'red',
+                autoClose: 6000,
+            });
+        } finally {
+            setBulkDeleting(false);
         }
     };
 
@@ -303,10 +373,63 @@ function Products() {
                     <Title order={2}>Ingredientes</Title>
                     <Text size="sm" c="dimmed">Gerencie insumos, fornecedores e histórico de preços.</Text>
                 </Box>
-                <Button leftSection={<Plus size={16} />} onClick={openCreateModal}>
-                    Novo Ingrediente
-                </Button>
+                <Group gap="xs">
+                    {products.length > 0 && (
+                        <Button
+                            variant={selectionMode ? 'filled' : 'default'}
+                            color={selectionMode ? 'gray' : undefined}
+                            leftSection={selectionMode ? <X size={15} /> : <CheckSquare size={15} />}
+                            onClick={() => {
+                                setSelectionMode((prev) => !prev);
+                                setSelectedProductIds([]);
+                            }}
+                        >
+                            {selectionMode ? 'Cancelar seleção' : 'Selecionar'}
+                        </Button>
+                    )}
+                    <Button leftSection={<Plus size={16} />} onClick={openCreateModal}>
+                        Novo Ingrediente
+                    </Button>
+                </Group>
             </Group>
+
+            {selectionMode && (
+                <Card withBorder radius="md" p="sm" bg="#f8fafc">
+                    <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+                        <Group gap="xs" wrap="wrap">
+                            <Badge color="emerald" variant="light" size="md">
+                                {selectedProductIds.length} selecionado(s)
+                            </Badge>
+                            <Button
+                                size="compact-xs"
+                                variant="subtle"
+                                onClick={() => setSelectedProductIds(filteredProducts.map((p) => p.id))}
+                            >
+                                Selecionar todos ({filteredProducts.length})
+                            </Button>
+                            {selectedProductIds.length > 0 && (
+                                <Button
+                                    size="compact-xs"
+                                    variant="subtle"
+                                    color="gray"
+                                    onClick={() => setSelectedProductIds([])}
+                                >
+                                    Limpar seleção
+                                </Button>
+                            )}
+                        </Group>
+                        <Button
+                            size="xs"
+                            color="red"
+                            disabled={selectedProductIds.length === 0}
+                            leftSection={<Trash2 size={14} />}
+                            onClick={() => setBulkDeleteConfirmOpen(true)}
+                        >
+                            Excluir selecionados ({selectedProductIds.length})
+                        </Button>
+                    </Group>
+                </Card>
+            )}
 
             <Card withBorder radius="md" p="md">
                 <Group mb="md" gap="sm" wrap="wrap">
@@ -350,6 +473,27 @@ function Products() {
                                 <Table highlightOnHover verticalSpacing="sm">
                                     <Table.Thead>
                                         <Table.Tr>
+                                            {selectionMode && (
+                                                <Table.Th w={40}>
+                                                    <Checkbox
+                                                        size="xs"
+                                                        aria-label="Selecionar todos"
+                                                        checked={
+                                                            filteredProducts.length > 0 &&
+                                                            filteredProducts.every((p) => selectedProductIds.includes(p.id))
+                                                        }
+                                                        indeterminate={
+                                                            selectedProductIds.length > 0 &&
+                                                            !filteredProducts.every((p) => selectedProductIds.includes(p.id))
+                                                        }
+                                                        onChange={(e) =>
+                                                            setSelectedProductIds(
+                                                                e.currentTarget.checked ? filteredProducts.map((p) => p.id) : []
+                                                            )
+                                                        }
+                                                    />
+                                                </Table.Th>
+                                            )}
                                             <Table.Th>Ingrediente</Table.Th>
                                             <Table.Th>Último Fornecedor</Table.Th>
                                             <Table.Th>Embalagem</Table.Th>
@@ -366,6 +510,16 @@ function Products() {
 
                                             return (
                                                 <Table.Tr key={product.id}>
+                                                    {selectionMode && (
+                                                        <Table.Td>
+                                                            <Checkbox
+                                                                size="xs"
+                                                                aria-label={`Selecionar ${product.name}`}
+                                                                checked={selectedProductIds.includes(product.id)}
+                                                                onChange={() => toggleSelectProduct(product.id)}
+                                                            />
+                                                        </Table.Td>
+                                                    )}
                                                     <Table.Td>
                                                         <Group gap="sm">
                                                             <Box
@@ -395,9 +549,16 @@ function Products() {
                                                         </Group>
                                                     </Table.Td>
                                                     <Table.Td>
-                                                        <Badge variant="light" color="gray" radius="sm">
-                                                            {product.packageQuantity} {unit}
-                                                        </Badge>
+                                                        <Group gap={6} wrap="wrap">
+                                                            <Badge variant="light" color="gray" radius="sm">
+                                                                {product.packageQuantity} {unit}
+                                                            </Badge>
+                                                            {unit === 'un' && (product.unitWeightGrams || 0) > 0 && (
+                                                                <Badge variant="light" color="emerald" radius="sm" size="xs">
+                                                                    ~{product.unitWeightGrams}g/un
+                                                                </Badge>
+                                                            )}
+                                                        </Group>
                                                     </Table.Td>
                                                     <Table.Td>
                                                         <Text fw={700} size="sm" c="emerald.7">
@@ -455,6 +616,14 @@ function Products() {
                                     <Card key={product.id} withBorder radius="md" p="sm">
                                         <Group justify="space-between" align="flex-start" wrap="nowrap" gap="xs">
                                             <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
+                                                {selectionMode && (
+                                                    <Checkbox
+                                                        size="sm"
+                                                        aria-label={`Selecionar ${product.name}`}
+                                                        checked={selectedProductIds.includes(product.id)}
+                                                        onChange={() => toggleSelectProduct(product.id)}
+                                                    />
+                                                )}
                                                 <Box
                                                     style={{
                                                         width: 34,
@@ -476,6 +645,11 @@ function Products() {
                                                         <Badge variant="light" color="gray" size="xs" radius="sm">
                                                             {product.packageQuantity} {unit}
                                                         </Badge>
+                                                        {unit === 'un' && (product.unitWeightGrams || 0) > 0 && (
+                                                            <Badge variant="light" color="emerald" size="xs" radius="sm">
+                                                                ~{product.unitWeightGrams}g/un
+                                                            </Badge>
+                                                        )}
                                                         {product.supplier && (
                                                             <Text size="xs" c="dimmed" truncate>
                                                                 {product.supplier}
@@ -556,6 +730,7 @@ function Products() {
                         <SimpleGrid cols={{ base: 1, sm: 2 }}>
                             <NumberInput
                                 label="Qtd. Embalagem"
+                                description="Use g ou ml (ex.: 1 kg = 1000 g · 1 L = 1000 ml)"
                                 placeholder="Ex: 1000"
                                 min={1}
                                 required
@@ -592,6 +767,20 @@ function Products() {
                                 </Button>
                             </Box>
                         </SimpleGrid>
+                        {form.unit === 'un' && (
+                            <NumberInput
+                                label="Peso aproximado por unidade (g) — opcional"
+                                description="Usado no cálculo de Peso Aproximado e Preço por Kg (ex.: 55 g para ovo; deixe vazio para caixas/embalagens)."
+                                placeholder="Ex: 55"
+                                min={0}
+                                decimalScale={2}
+                                decimalSeparator=","
+                                allowedDecimalSeparators={DECIMAL_SEPARATORS}
+                                inputMode="decimal"
+                                value={form.unitWeightGrams}
+                                onChange={(val) => setForm({ ...form, unitWeightGrams: val })}
+                            />
+                        )}
                         <TextInput
                             label="Estabelecimento (Fornecedor)"
                             placeholder="Ex: Atacadão"
@@ -794,6 +983,15 @@ function Products() {
                 title="Excluir Ingrediente"
                 message="Tem certeza que deseja excluir este ingrediente? Esta ação não pode ser desfeita."
                 loading={deleting}
+            />
+            <ConfirmModal
+                opened={bulkDeleteConfirmOpen}
+                onClose={() => setBulkDeleteConfirmOpen(false)}
+                onConfirm={handleBulkDeleteProducts}
+                title={`Excluir ${selectedProductIds.length} ingrediente(s)`}
+                message="Tem certeza que deseja excluir os ingredientes selecionados? Itens que estiverem vinculados a alguma receita serão mantidos automaticamente e listados ao final."
+                confirmLabel="Excluir selecionados"
+                loading={bulkDeleting}
             />
         </Stack>
     );

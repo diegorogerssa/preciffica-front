@@ -3,13 +3,13 @@ import {
     Button, Card, SimpleGrid, Group, Stack, Text, Title, Box, Badge,
     Modal, TextInput, NumberInput, Textarea, Grid, Divider, Table,
     ActionIcon, FileInput, Image, Loader, Alert, Tooltip, Radio, Switch,
-    Center
+    Center, Checkbox
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import {
     Plus, ChevronLeft, Save, Trash2, Upload, Pencil, Copy, Search,
     AlertTriangle, RefreshCw, X, Check, Settings as SettingsIcon, Star,
-    ChefHat, Eye, EyeOff, Flame, FolderPlus, Package, Weight
+    ChefHat, Eye, EyeOff, Flame, FolderPlus, Package, Weight, CheckSquare
 } from 'lucide-react';
 import { api, type Product, type Recipe, type RecipeImage, type StoreCategory, type GlobalSettings } from '../services/api';
 import { getCategoryIconByKey } from '../constants/categoryIcons';
@@ -78,6 +78,10 @@ function Recipes() {
     const [deleteRecipeId, setDeleteRecipeId] = useState<number | null>(null);
     const [deleting, setDeleting] = useState(false);
     const [togglingVisibilityIds, setTogglingVisibilityIds] = useState<number[]>([]);
+    const [selectionMode, setSelectionMode] = useState(false);
+    const [selectedRecipeIds, setSelectedRecipeIds] = useState<number[]>([]);
+    const [bulkDeleteConfirmOpen, setBulkDeleteConfirmOpen] = useState(false);
+    const [bulkDeleting, setBulkDeleting] = useState(false);
 
     // Recipe form state (number | string so user can freely clear any field)
     const [name, setName] = useState('');
@@ -287,7 +291,7 @@ function Recipes() {
         return acc + (prod.price / prod.packageQuantity) * toNumeric(ing.quantity);
     }, 0);
 
-    // Automatic approximate recipe weight in grams (g, kg*1000, ml~1g, l*1000; ignores 'un')
+    // Automatic approximate recipe weight in grams (g, kg*1000, ml~1g, l*1000, un*unitWeightGrams)
     const approxWeightGrams = selectedIngredients.reduce((acc, ing) => {
         const prod = products.find((p) => p.id === ing.productId);
         const qty = toNumeric(ing.quantity);
@@ -295,6 +299,9 @@ function Recipes() {
         const unit = (prod.unit || 'g').trim().toLowerCase();
         if (unit === 'g' || unit === 'ml') return acc + qty;
         if (unit === 'kg' || unit === 'l') return acc + qty * 1000;
+        if (unit === 'un' && prod.unitWeightGrams && prod.unitWeightGrams > 0) {
+            return acc + qty * prod.unitWeightGrams;
+        }
         return acc;
     }, 0);
 
@@ -545,16 +552,80 @@ function Recipes() {
         if (!deleteRecipeId) return;
         setDeleting(true);
         try {
-            await api.deleteRecipe(deleteRecipeId);
+            const res = await api.deleteRecipe(deleteRecipeId);
+            if (!res.isSuccess) {
+                throw new Error(res.message || 'Não foi possível excluir esta receita.');
+            }
             setDeleteRecipeId(null);
             setSelectedRecipe(null);
             notifications.show({ title: 'Sucesso', message: 'Receita excluída com sucesso.', color: 'emerald' });
             await loadData();
         } catch (error) {
             console.error('Error deleting recipe:', error);
-            notifications.show({ title: 'Erro', message: 'Erro ao excluir receita.', color: 'red' });
+            setDeleteRecipeId(null);
+            notifications.show({
+                title: 'Não foi possível excluir',
+                message: error instanceof Error ? error.message : 'Erro ao excluir receita.',
+                color: 'red',
+                autoClose: 6000,
+            });
         } finally {
             setDeleting(false);
+        }
+    };
+
+    const toggleSelectRecipe = (id: number) => {
+        setSelectedRecipeIds((prev) =>
+            prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+        );
+    };
+
+    const handleBulkDeleteRecipes = async () => {
+        if (selectedRecipeIds.length === 0) return;
+        setBulkDeleting(true);
+        try {
+            const res = await api.bulkDeleteRecipes(selectedRecipeIds);
+            if (!res.isSuccess || !res.data) {
+                throw new Error(res.message || 'Erro ao excluir receitas selecionadas.');
+            }
+            const { deletedCount, skippedItems } = res.data;
+            if (selectedRecipe && !skippedItems.some((s) => s.id === selectedRecipe.id) && selectedRecipeIds.includes(selectedRecipe.id)) {
+                setSelectedRecipe(null);
+            }
+            setBulkDeleteConfirmOpen(false);
+            setSelectedRecipeIds([]);
+            setSelectionMode(false);
+            await loadData();
+
+            if (skippedItems.length === 0) {
+                notifications.show({
+                    title: 'Exclusão concluída',
+                    message: `${deletedCount} receita(s) excluída(s) com sucesso.`,
+                    color: 'emerald',
+                });
+            } else {
+                const details = skippedItems
+                    .slice(0, 4)
+                    .map((s) => `${s.name} (${s.reason})`)
+                    .join(' · ');
+                const suffix = skippedItems.length > 4 ? ` e mais ${skippedItems.length - 4}` : '';
+                notifications.show({
+                    title: `${deletedCount} excluída(s) · ${skippedItems.length} mantida(s)`,
+                    message: `Não puderam ser excluídas: ${details}${suffix}`,
+                    color: deletedCount > 0 ? 'yellow' : 'red',
+                    autoClose: 8000,
+                });
+            }
+        } catch (err) {
+            setBulkDeleteConfirmOpen(false);
+            notifications.show({
+                title: 'Não foi possível excluir',
+                message: err instanceof Error ? err.message : 'Erro ao excluir receitas em massa.',
+                color: 'red',
+                autoClose: 6000,
+            });
+        } finally {
+            setBulkDeleting(false);
         }
     };
 
@@ -1553,7 +1624,20 @@ function Recipes() {
                     <Title order={2}>Catálogo de Receitas</Title>
                     <Text size="sm" c="dimmed">Gerencie suas fichas técnicas e precificação.</Text>
                 </Box>
-                <Group gap="xs">
+                <Group gap="xs" wrap="wrap">
+                    {recipes.length > 0 && (
+                        <Button
+                            variant={selectionMode ? 'filled' : 'default'}
+                            color={selectionMode ? 'gray' : undefined}
+                            leftSection={selectionMode ? <X size={15} /> : <CheckSquare size={15} />}
+                            onClick={() => {
+                                setSelectionMode((prev) => !prev);
+                                setSelectedRecipeIds([]);
+                            }}
+                        >
+                            {selectionMode ? 'Cancelar seleção' : 'Selecionar'}
+                        </Button>
+                    )}
                     <Tooltip label="Configurações de Receitas">
                         <ActionIcon
                             variant="default"
@@ -1569,6 +1653,44 @@ function Recipes() {
                     </Button>
                 </Group>
             </Group>
+
+            {selectionMode && (
+                <Card withBorder radius="md" p="sm" bg="#f8fafc">
+                    <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+                        <Group gap="xs" wrap="wrap">
+                            <Badge color="emerald" variant="light" size="md">
+                                {selectedRecipeIds.length} selecionada(s)
+                            </Badge>
+                            <Button
+                                size="compact-xs"
+                                variant="subtle"
+                                onClick={() => setSelectedRecipeIds(filteredRecipes.map((r) => r.id))}
+                            >
+                                Selecionar todas ({filteredRecipes.length})
+                            </Button>
+                            {selectedRecipeIds.length > 0 && (
+                                <Button
+                                    size="compact-xs"
+                                    variant="subtle"
+                                    color="gray"
+                                    onClick={() => setSelectedRecipeIds([])}
+                                >
+                                    Limpar seleção
+                                </Button>
+                            )}
+                        </Group>
+                        <Button
+                            size="xs"
+                            color="red"
+                            disabled={selectedRecipeIds.length === 0}
+                            leftSection={<Trash2 size={14} />}
+                            onClick={() => setBulkDeleteConfirmOpen(true)}
+                        >
+                            Excluir selecionadas ({selectedRecipeIds.length})
+                        </Button>
+                    </Group>
+                </Card>
+            )}
 
             {/* Barra avançada de filtros e ordenação */}
             <Card withBorder radius="md" p="md">
@@ -1786,6 +1908,8 @@ function Recipes() {
                         const weightText = formatRecipeWeight(recipe.finalWeight);
                         const isOutdated = !settings.autoRecalculateRecipeCost && Boolean(recipe.hasOutdatedIngredientCost);
 
+                        const isCardSelected = selectedRecipeIds.includes(recipe.id);
+
                         return (
                             <Card
                                 key={recipe.id}
@@ -1801,8 +1925,19 @@ function Recipes() {
                                     flexDirection: 'column',
                                     justifyContent: 'space-between',
                                     backgroundColor: '#ffffff',
+                                    borderColor: selectionMode && isCardSelected ? '#059669' : undefined,
+                                    boxShadow:
+                                        selectionMode && isCardSelected
+                                            ? '0 0 0 2px #059669'
+                                            : undefined,
                                 }}
-                                onClick={() => setSelectedRecipe(recipe)}
+                                onClick={() => {
+                                    if (selectionMode) {
+                                        toggleSelectRecipe(recipe.id);
+                                        return;
+                                    }
+                                    setSelectedRecipe(recipe);
+                                }}
                             >
                                 <Box>
                                     <CardImageCarousel
@@ -1820,6 +1955,27 @@ function Recipes() {
                                         }
                                         topLeftSlot={
                                             <Group gap={4} wrap="nowrap">
+                                                {selectionMode && (
+                                                    <Box
+                                                        onClick={(e: React.MouseEvent) => e.stopPropagation()}
+                                                        style={{
+                                                            backgroundColor: 'rgba(255, 255, 255, 0.95)',
+                                                            borderRadius: 6,
+                                                            padding: 3,
+                                                            display: 'flex',
+                                                            alignItems: 'center',
+                                                            boxShadow: '0 2px 8px rgba(0, 0, 0, 0.16)',
+                                                        }}
+                                                    >
+                                                        <Checkbox
+                                                            size="xs"
+                                                            color="emerald"
+                                                            aria-label={`Selecionar ${recipe.name}`}
+                                                            checked={isCardSelected}
+                                                            onChange={() => toggleSelectRecipe(recipe.id)}
+                                                        />
+                                                    </Box>
+                                                )}
                                                 <Tooltip
                                                     label={
                                                         recipe.showInCatalog !== false
@@ -1920,6 +2076,25 @@ function Recipes() {
                                                         }}
                                                     >
                                                         <Pencil size={13} />
+                                                    </ActionIcon>
+                                                </Tooltip>
+                                                <Tooltip label="Excluir receita">
+                                                    <ActionIcon
+                                                        size="sm"
+                                                        radius="xl"
+                                                        variant="filled"
+                                                        aria-label="Excluir receita"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            setDeleteRecipeId(recipe.id);
+                                                        }}
+                                                        style={{
+                                                            backgroundColor: 'rgba(255, 255, 255, 0.94)',
+                                                            color: '#dc2626',
+                                                            boxShadow: '0 2px 8px rgba(0, 0, 0, 0.14)',
+                                                        }}
+                                                    >
+                                                        <Trash2 size={13} />
                                                     </ActionIcon>
                                                 </Tooltip>
                                             </Group>
@@ -2521,6 +2696,15 @@ function Recipes() {
                 title="Excluir Receita"
                 message="Tem certeza que deseja excluir esta receita? Esta ação não pode ser desfeita."
                 loading={deleting}
+            />
+            <ConfirmModal
+                opened={bulkDeleteConfirmOpen}
+                onClose={() => setBulkDeleteConfirmOpen(false)}
+                onConfirm={handleBulkDeleteRecipes}
+                title={`Excluir ${selectedRecipeIds.length} receita(s)`}
+                message="Tem certeza que deseja excluir as receitas selecionadas? Receitas vinculadas a pedidos serão mantidas automaticamente e listadas ao final."
+                confirmLabel="Excluir selecionadas"
+                loading={bulkDeleting}
             />
         </Stack>
     );
