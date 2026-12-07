@@ -237,17 +237,17 @@ function Clients() {
                             </Group>
 
                             <Stack gap={6} mb="md">
-                                <Group gap={8} c="dimmed">
-                                    <Phone size={14} />
-                                    <Text size="xs">{client.phone || '—'}</Text>
+                                <Group gap={8} c="dimmed" wrap="nowrap" align="flex-start">
+                                    <Phone size={14} style={{ flexShrink: 0, marginTop: 2 }} />
+                                    <Text size="xs" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{client.phone || '—'}</Text>
                                 </Group>
-                                <Group gap={8} c="dimmed">
-                                    <Mail size={14} />
-                                    <Text size="xs">{client.email || '—'}</Text>
+                                <Group gap={8} c="dimmed" wrap="nowrap" align="flex-start">
+                                    <Mail size={14} style={{ flexShrink: 0, marginTop: 2 }} />
+                                    <Text size="xs" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{client.email || '—'}</Text>
                                 </Group>
-                                <Group gap={8} c="dimmed">
-                                    <MapPin size={14} />
-                                    <Text size="xs">{client.location || '—'}</Text>
+                                <Group gap={8} c="dimmed" wrap="nowrap" align="flex-start">
+                                    <MapPin size={14} style={{ flexShrink: 0, marginTop: 2 }} />
+                                    <Text size="xs" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{client.location || '—'}</Text>
                                 </Group>
                             </Stack>
 

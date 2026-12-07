@@ -1065,7 +1065,7 @@ function Storefront() {
                 {/* Left Column: 5 Intuitive Sub-tabs */}
                 <Card withBorder radius="md" p="md">
                     <Tabs defaultValue="visual" color="emerald" keepMounted={false}>
-                        <Tabs.List mb="md" style={{ overflowX: 'auto', flexWrap: 'nowrap' }}>
+                        <Tabs.List mb="md" style={{ flexWrap: 'wrap', gap: 4 }}>
                             <Tabs.Tab value="visual" leftSection={<Palette size={15} />}>
                                 Visual & Cores
                             </Tabs.Tab>
@@ -1191,7 +1191,7 @@ function Storefront() {
                                                     <Text size="xs" fw={700} c="#0f172a" lh={1.2}>
                                                         {theme.name}
                                                     </Text>
-                                                    <Text size="11px" c="dimmed" lineClamp={1}>
+                                                    <Text size="11px" c="dimmed" lineClamp={2}>
                                                         {theme.description}
                                                     </Text>
                                                 </UnstyledButton>

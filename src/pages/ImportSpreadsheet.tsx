@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useMediaQuery } from '@mantine/hooks';
 import {
     ActionIcon,
     Alert,
@@ -96,6 +97,7 @@ const UNIT_OPTIONS = [
 ];
 
 export default function ImportSpreadsheet() {
+    const isMobile = useMediaQuery('(max-width: 40em)');
     const [activeStep, setActiveStep] = useState(0);
 
     // Step 1: Upload & inspection state
@@ -710,7 +712,13 @@ export default function ImportSpreadsheet() {
                 </Button>
             </Group>
 
-            <Stepper active={activeStep} onStepClick={(step) => { if (step < activeStep) setActiveStep(step); }} size="sm" color="emerald">
+            <Stepper
+                active={activeStep}
+                onStepClick={(step) => { if (step < activeStep) setActiveStep(step); }}
+                size="sm"
+                color="emerald"
+                orientation={isMobile ? 'vertical' : 'horizontal'}
+            >
                 <Stepper.Step label="1. Upload" description="Enviar .xlsx" />
                 <Stepper.Step label="2. Insumos" description="Match de colunas" />
                 <Stepper.Step label="3. Receitas" description="Aba modelo" />
