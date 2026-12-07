@@ -3,9 +3,11 @@ import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import { ActionIcon, Alert, Box, Button, Divider, Group, Text, Tooltip } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import {
-    LayoutDashboard, Package, ChefHat, ShoppingCart, Users, Settings, LogOut, Mail, Store
+    LayoutDashboard, Package, ChefHat, ShoppingCart, Users, Settings, LogOut, Mail, Store, HelpCircle
 } from 'lucide-react';
 import { InstallAppButton, IosInstallBanner } from './InstallAppPrompt';
+import { OnboardingTour } from './OnboardingTour';
+import { startOnboardingTour } from '../utils/onboardingTour';
 import { useAuth } from '../contexts/authContextDef';
 import { api } from '../services/api';
 
@@ -61,12 +63,12 @@ function Layout() {
     };
 
     const navItems = [
-        { path: '/', icon: LayoutDashboard, label: 'Dashboard', shortLabel: 'Início' },
-        { path: '/orders', icon: ShoppingCart, label: 'Pedidos', shortLabel: 'Pedidos' },
-        { path: '/recipes', icon: ChefHat, label: 'Receitas', shortLabel: 'Receitas' },
-        { path: '/products', icon: Package, label: 'Ingredientes', shortLabel: 'Insumos' },
-        { path: '/clients', icon: Users, label: 'Clientes', shortLabel: 'Clientes' },
-        { path: '/vitrine', icon: Store, label: 'Vitrine', shortLabel: 'Vitrine' },
+        { path: '/', icon: LayoutDashboard, label: 'Dashboard', shortLabel: 'Início', tourId: 'nav-dashboard' },
+        { path: '/orders', icon: ShoppingCart, label: 'Pedidos', shortLabel: 'Pedidos', tourId: 'nav-orders' },
+        { path: '/recipes', icon: ChefHat, label: 'Receitas', shortLabel: 'Receitas', tourId: 'nav-recipes' },
+        { path: '/products', icon: Package, label: 'Ingredientes', shortLabel: 'Insumos', tourId: 'nav-products' },
+        { path: '/clients', icon: Users, label: 'Clientes', shortLabel: 'Clientes', tourId: 'nav-clients' },
+        { path: '/vitrine', icon: Store, label: 'Vitrine', shortLabel: 'Vitrine', tourId: 'nav-vitrine' },
     ];
 
     return (
@@ -79,9 +81,22 @@ function Layout() {
                 </Link>
                 <div className="mobile-header-actions">
                     <InstallAppButton compact />
+                    <Tooltip label="Guia do sistema">
+                        <ActionIcon
+                            variant="subtle"
+                            color="gray"
+                            size="lg"
+                            aria-label="Guia do sistema"
+                            data-tour="help-tour-trigger"
+                            onClick={startOnboardingTour}
+                        >
+                            <HelpCircle size={19} />
+                        </ActionIcon>
+                    </Tooltip>
                     <ActionIcon
                         component={Link}
                         to="/settings"
+                        data-tour="nav-settings"
                         variant={isActive('/settings') ? 'light' : 'subtle'}
                         color={isActive('/settings') ? 'emerald' : 'gray'}
                         size="lg"
@@ -123,6 +138,7 @@ function Layout() {
                                 <li key={item.path}>
                                     <Link
                                         to={item.path}
+                                        data-tour={item.tourId}
                                         className={`nav-link ${active ? 'active' : ''}`}
                                     >
                                         <Icon size={18} />
@@ -138,6 +154,7 @@ function Layout() {
                     <InstallAppButton />
                     <Link
                         to="/settings"
+                        data-tour="nav-settings"
                         className={`nav-link ${isActive('/settings') ? 'active' : ''}`}
                     >
                         <Settings size={18} />
@@ -157,6 +174,19 @@ function Layout() {
                                             {user.email}
                                         </Text>
                                     </Box>
+                                    <Tooltip label="Guia do sistema">
+                                        <ActionIcon
+                                            variant="subtle"
+                                            color="gray"
+                                            size="sm"
+                                            radius="xl"
+                                            aria-label="Rever guia do sistema"
+                                            data-tour="help-tour-trigger"
+                                            onClick={startOnboardingTour}
+                                        >
+                                            <HelpCircle size={15} />
+                                        </ActionIcon>
+                                    </Tooltip>
                                 </Group>
                                 <Button
                                     variant="subtle"
@@ -215,6 +245,7 @@ function Layout() {
                         <Link
                             key={item.path}
                             to={item.path}
+                            data-tour={item.tourId}
                             className={`mobile-bottom-nav-item ${active ? 'active' : ''}`}
                         >
                             <Icon size={20} />
@@ -223,6 +254,8 @@ function Layout() {
                     );
                 })}
             </nav>
+
+            <OnboardingTour />
         </div>
     );
 }

@@ -568,12 +568,16 @@ function Storefront() {
                 notifications.show({ title: 'Removida', message: 'Categoria removida com sucesso.', color: 'emerald' });
                 setDeletingCategoryId(null);
                 await loadCategories();
+            } else {
+                throw new Error(res.message || 'Não foi possível remover a categoria.');
             }
         } catch (err) {
+            setDeletingCategoryId(null);
             notifications.show({
-                title: 'Erro',
+                title: 'Não foi possível excluir',
                 message: err instanceof Error ? err.message : 'Erro ao remover categoria.',
                 color: 'red',
+                autoClose: 6000,
             });
         } finally {
             setDeletingCategory(false);

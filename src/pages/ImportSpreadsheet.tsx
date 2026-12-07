@@ -91,9 +91,7 @@ const PRODUCT_TARGET_META: Record<ProductFieldTarget, { label: string; color: st
 
 const UNIT_OPTIONS = [
     { value: 'g', label: 'g (gramas)' },
-    { value: 'kg', label: 'kg (quilos)' },
     { value: 'ml', label: 'ml (mililitros)' },
-    { value: 'l', label: 'l (litros)' },
     { value: 'un', label: 'un (unidades)' },
 ];
 
@@ -552,6 +550,10 @@ export default function ImportSpreadsheet() {
                     packageQuantity: Math.max(1, Math.round(p.packageQuantity || 1)),
                     price: Math.max(0, Number((p.price || 0).toFixed(2))),
                     unit: p.unit || 'g',
+                    unitWeightGrams:
+                        p.unit === 'un' && p.unitWeightGrams && p.unitWeightGrams > 0
+                            ? Number(p.unitWeightGrams.toFixed(2))
+                            : null,
                     supplier: p.supplier?.trim() || null,
                 })),
                 recipes: draftRecipes.map((r) => ({
@@ -968,9 +970,7 @@ export default function ImportSpreadsheet() {
                                                 data={[
                                                     { value: 'auto', label: 'Inferir (qtd = 1 → un, demais → g)' },
                                                     { value: 'g', label: 'Definir todos como g' },
-                                                    { value: 'kg', label: 'Definir todos como kg' },
                                                     { value: 'ml', label: 'Definir todos como ml' },
-                                                    { value: 'l', label: 'Definir todos como l' },
                                                     { value: 'un', label: 'Definir todos como un' },
                                                 ]}
                                                 value={unitInferenceMode}
@@ -1369,6 +1369,7 @@ export default function ImportSpreadsheet() {
                                                         <Table.Th>Nome</Table.Th>
                                                         <Table.Th w={110}>Qtd. Emb.</Table.Th>
                                                         <Table.Th w={135}>Unidade</Table.Th>
+                                                        <Table.Th w={115}>Peso/un (g)</Table.Th>
                                                         <Table.Th w={120}>Preço (R$)</Table.Th>
                                                         <Table.Th w={160}>Fornecedor</Table.Th>
                                                         <Table.Th w={50}></Table.Th>
@@ -1423,12 +1424,44 @@ export default function ImportSpreadsheet() {
                                                                         setDraftProducts((prev) =>
                                                                             prev.map((x) =>
                                                                                 x.localId === prod.localId
-                                                                                    ? { ...x, unit: (v as ProductUnitOption) || 'g' }
+                                                                                    ? {
+                                                                                          ...x,
+                                                                                          unit: (v as ProductUnitOption) || 'g',
+                                                                                          unitWeightGrams:
+                                                                                              v === 'un' ? x.unitWeightGrams ?? null : null,
+                                                                                      }
                                                                                     : x
                                                                             )
                                                                         )
                                                                     }
                                                                 />
+                                                            </Table.Td>
+                                                            <Table.Td>
+                                                                {prod.unit === 'un' ? (
+                                                                    <NumberInput
+                                                                        size="xs"
+                                                                        min={0}
+                                                                        placeholder="Ex: 55"
+                                                                        decimalSeparator=","
+                                                                        allowedDecimalSeparators={DECIMAL_SEPARATORS}
+                                                                        value={prod.unitWeightGrams ?? ''}
+                                                                        onChange={(v) =>
+                                                                            setDraftProducts((prev) =>
+                                                                                prev.map((x) =>
+                                                                                    x.localId === prod.localId
+                                                                                        ? {
+                                                                                              ...x,
+                                                                                              unitWeightGrams:
+                                                                                                  v === '' ? null : Math.max(0, Number(v) || 0),
+                                                                                          }
+                                                                                        : x
+                                                                                )
+                                                                            )
+                                                                        }
+                                                                    />
+                                                                ) : (
+                                                                    <Text size="xs" c="dimmed" ta="center">—</Text>
+                                                                )}
                                                             </Table.Td>
                                                             <Table.Td>
                                                                 <NumberInput

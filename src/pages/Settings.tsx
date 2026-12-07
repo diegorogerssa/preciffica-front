@@ -6,9 +6,10 @@ import {
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import {
-    Save, TrendingUp, AlertTriangle, RefreshCw, Sliders, Store, ArrowRight, FileSpreadsheet, Download
+    Save, TrendingUp, AlertTriangle, RefreshCw, Sliders, Store, ArrowRight, FileSpreadsheet, Download, HelpCircle
 } from 'lucide-react';
 import { api } from '../services/api';
+import { startOnboardingTour } from '../utils/onboardingTour';
 import { toNumeric, DECIMAL_SEPARATORS } from '../utils/format';
 
 function Settings() {
@@ -189,7 +190,18 @@ function Settings() {
         <Stack gap="lg" maw={920} className={isDirty ? 'has-sticky-form-bar' : undefined}>
             <Group justify="space-between" align="center" wrap="wrap" gap="sm">
                 <Box>
-                    <Title order={2}>Configurações</Title>
+                    <Group gap="xs" align="center">
+                        <Title order={2}>Configurações</Title>
+                        <Button
+                            size="compact-xs"
+                            variant="subtle"
+                            color="gray"
+                            leftSection={<HelpCircle size={13} />}
+                            onClick={startOnboardingTour}
+                        >
+                            Rever guia de boas-vindas
+                        </Button>
+                    </Group>
                     <Text size="sm" c="dimmed">
                         Gerencie a divisão global do lucro e os valores padrão para novas receitas.
                     </Text>
