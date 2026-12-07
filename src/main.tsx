@@ -1,6 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { MantineProvider, createTheme } from '@mantine/core'
+import { MantineProvider, Modal, Drawer, createTheme } from '@mantine/core'
 import { Notifications } from '@mantine/notifications'
 import { datadogRum } from '@datadog/browser-rum'
 import '@mantine/core/styles.css'
@@ -25,6 +25,18 @@ const theme = createTheme({
     ],
   },
   defaultRadius: 'md',
+  components: {
+    Modal: Modal.extend({
+      defaultProps: {
+        zIndex: 350,
+      },
+    }),
+    Drawer: Drawer.extend({
+      defaultProps: {
+        zIndex: 350,
+      },
+    }),
+  },
 })
 
 if (import.meta.env.VITE_DD_APPLICATION_ID && import.meta.env.VITE_DD_CLIENT_TOKEN) {
