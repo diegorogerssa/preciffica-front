@@ -268,14 +268,23 @@ function Orders() {
         if (!deleteOrderId) return;
         setDeleting(true);
         try {
-            await api.deleteOrder(deleteOrderId);
+            const res = await api.deleteOrder(deleteOrderId);
+            if (!res.isSuccess) {
+                throw new Error(res.message || 'Não foi possível excluir este pedido.');
+            }
             setDeleteOrderId(null);
             if (selectedOrder?.id === deleteOrderId) setSelectedOrder(null);
             notifications.show({ title: 'Sucesso', message: 'Pedido excluído com sucesso.', color: 'emerald' });
             await loadData();
         } catch (error) {
             console.error('Error deleting order:', error);
-            notifications.show({ title: 'Erro', message: 'Erro ao excluir pedido.', color: 'red' });
+            setDeleteOrderId(null);
+            notifications.show({
+                title: 'Não foi possível excluir',
+                message: error instanceof Error ? error.message : 'Erro ao excluir pedido.',
+                color: 'red',
+                autoClose: 6000,
+            });
         } finally {
             setDeleting(false);
         }

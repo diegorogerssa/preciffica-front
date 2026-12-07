@@ -109,23 +109,45 @@ export function extractPercentageFromCell(cell?: SpreadsheetCell): number | null
     return Number(Math.max(0, pct).toFixed(2));
 }
 
-export function inferProductUnit(qty: number, rawUnit?: string | null): ProductUnitOption {
+export function normalizeProductUnitAndQty(
+    qty: number,
+    rawUnit?: string | null
+): { unit: ProductUnitOption; packageQuantity: number } {
     const norm = normalizeSpreadsheetName(rawUnit || '');
-    if (norm === 'g' || norm === 'gr' || norm === 'grama' || norm === 'gramas') return 'g';
-    if (norm === 'kg' || norm === 'quilo' || norm === 'quilos' || norm === 'kilo') return 'kg';
-    if (norm === 'ml') return 'ml';
-    if (norm === 'l' || norm === 'litro' || norm === 'litros' || norm === 'lt') return 'l';
-    if (norm === 'un' || norm === 'und' || norm === 'unid' || norm === 'unidade' || norm === 'unidades' || norm === 'pc' || norm === 'pct') {
-        return 'un';
+    if (norm === 'kg' || norm === 'quilo' || norm === 'quilos' || norm === 'kilo') {
+        return { unit: 'g', packageQuantity: Math.max(1, Math.round(qty * 1000)) };
     }
-    return qty === 1 ? 'un' : 'g';
+    if (norm === 'l' || norm === 'litro' || norm === 'litros' || norm === 'lt') {
+        return { unit: 'ml', packageQuantity: Math.max(1, Math.round(qty * 1000)) };
+    }
+    if (norm === 'g' || norm === 'gr' || norm === 'grama' || norm === 'gramas') {
+        return { unit: 'g', packageQuantity: Math.max(1, Math.round(qty)) };
+    }
+    if (norm === 'ml') {
+        return { unit: 'ml', packageQuantity: Math.max(1, Math.round(qty)) };
+    }
+    if (
+        norm === 'un' ||
+        norm === 'und' ||
+        norm === 'unid' ||
+        norm === 'unidade' ||
+        norm === 'unidades' ||
+        norm === 'pc' ||
+        norm === 'pct'
+    ) {
+        return { unit: 'un', packageQuantity: Math.max(1, Math.round(qty)) };
+    }
+    return {
+        unit: qty === 1 ? 'un' : 'g',
+        packageQuantity: Math.max(1, Math.round(qty)),
+    };
 }
 
 export function extractProductsFromSheet(
     sheet: SpreadsheetSheet | undefined,
     mapping: SpreadsheetProductsMapping,
     existingProductNames: Set<string>,
-    unitInferenceMode: 'auto' | 'g' | 'kg' | 'ml' | 'l' | 'un' = 'auto'
+    unitInferenceMode: 'auto' | ProductUnitOption = 'auto'
 ): DraftImportProduct[] {
     if (!sheet || !mapping.nameColumn) return [];
 
@@ -149,15 +171,15 @@ export function extractProductsFromSheet(
         if (qtyNum === null && priceNum === null) continue;
 
         seenKeys.add(key);
-        const packageQuantity = Math.max(1, Math.round(qtyNum ?? 1));
+        const rawQty = Math.max(0.001, qtyNum ?? 1);
         const price = Math.max(0, Number((priceNum ?? 0).toFixed(2)));
 
         const unitCell = getCellByRowCol(row.cells, mapping.unitColumn);
         const rawUnit = unitCell?.textValue || unitCell?.formattedValue;
+        const normalized = normalizeProductUnitAndQty(rawQty, rawUnit);
         const unit =
-            unitInferenceMode !== 'auto' && !rawUnit
-                ? unitInferenceMode
-                : inferProductUnit(packageQuantity, rawUnit);
+            unitInferenceMode !== 'auto' && !rawUnit ? unitInferenceMode : normalized.unit;
+        const packageQuantity = normalized.packageQuantity;
 
         const supplierCell = getCellByRowCol(row.cells, mapping.supplierColumn);
         const supplier = (supplierCell?.textValue || supplierCell?.formattedValue || '').trim();
@@ -168,6 +190,7 @@ export function extractProductsFromSheet(
             packageQuantity,
             price,
             unit,
+            unitWeightGrams: null,
             supplier: supplier || null,
             isDuplicate: existingProductNames.has(key),
         });

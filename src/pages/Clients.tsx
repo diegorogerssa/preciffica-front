@@ -72,16 +72,21 @@ function Clients() {
         if (!deleteClientId) return;
         setDeleting(true);
         try {
-            await api.deleteClient(deleteClientId);
+            const res = await api.deleteClient(deleteClientId);
+            if (!res.isSuccess) {
+                throw new Error(res.message || 'Não foi possível excluir este cliente.');
+            }
             setDeleteClientId(null);
             notifications.show({ title: 'Sucesso', message: 'Cliente excluído com sucesso.', color: 'emerald' });
             await loadClients();
         } catch (error) {
             console.error('Error deleting client:', error);
+            setDeleteClientId(null);
             notifications.show({
                 title: 'Não foi possível excluir',
                 message: error instanceof Error ? error.message : 'Erro ao excluir cliente.',
                 color: 'red',
+                autoClose: 6000,
             });
         } finally {
             setDeleting(false);

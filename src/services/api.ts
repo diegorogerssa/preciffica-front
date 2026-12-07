@@ -56,6 +56,7 @@ export interface AuthUser {
     displayName?: string | null;
     avatarUrl?: string | null;
     emailVerified?: boolean;
+    onboardingCompleted?: boolean;
     catalogEnabled?: boolean;
     storeName?: string | null;
     storeBio?: string | null;
@@ -219,6 +220,7 @@ export interface ImportProductItem {
     packageQuantity: number;
     price: number;
     unit: string;
+    unitWeightGrams?: number | null;
     supplier?: string | null;
 }
 
@@ -287,7 +289,19 @@ export interface Product {
     packageQuantity: number;
     price: number;
     unit?: string;
+    unitWeightGrams?: number | null;
     supplier?: string;
+}
+
+export interface BulkDeleteSkippedItem {
+    id: number;
+    name: string;
+    reason: string;
+}
+
+export interface BulkDeleteResult {
+    deletedCount: number;
+    skippedItems: BulkDeleteSkippedItem[];
 }
 
 export interface PriceHistoryItem {
@@ -613,6 +627,13 @@ class ApiService {
         return this.uploadFile('/auth/store-image', file);
     }
 
+    async updateOnboardingStatus(completed: boolean) {
+        return this.request<AuthUser>('/auth/onboarding', {
+            method: 'PATCH',
+            body: JSON.stringify({ completed }),
+        });
+    }
+
     // Store Categories
     async getCategories() {
         return this.request<StoreCategory[]>('/categories');
@@ -708,6 +729,13 @@ class ApiService {
         });
     }
 
+    async bulkDeleteProducts(ids: number[]) {
+        return this.request<BulkDeleteResult>('/products/bulk-delete', {
+            method: 'POST',
+            body: JSON.stringify({ ids }),
+        });
+    }
+
     async getProductPriceHistory(id: number) {
         return this.request<PriceHistoryItem[]>(`/products/${id}/price-history`);
     }
@@ -794,6 +822,13 @@ class ApiService {
     async deleteRecipe(id: number) {
         return this.request<boolean>(`/recipes/${id}`, {
             method: 'DELETE',
+        });
+    }
+
+    async bulkDeleteRecipes(ids: number[]) {
+        return this.request<BulkDeleteResult>('/recipes/bulk-delete', {
+            method: 'POST',
+            body: JSON.stringify({ ids }),
         });
     }
 
