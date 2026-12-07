@@ -42,6 +42,7 @@ export function CategoryFormModal({
     const [removeWhiteBg, setRemoveWhiteBg] = useState(true);
     const [uploadingImage, setUploadingImage] = useState(false);
     const [saving, setSaving] = useState(false);
+    const [nameError, setNameError] = useState('');
 
     useEffect(() => {
         if (!opened) return;
@@ -59,6 +60,7 @@ export function CategoryFormModal({
             setImagePublicId('');
         }
         setRemoveWhiteBg(true);
+        setNameError('');
     }, [opened, editingCategory]);
 
     const handleImageUpload = async (file: File | null) => {
@@ -94,6 +96,7 @@ export function CategoryFormModal({
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!name.trim()) {
+            setNameError('Informe o nome da categoria.');
             notifications.show({
                 title: 'Atenção',
                 message: 'Informe o nome da categoria.',
@@ -101,6 +104,7 @@ export function CategoryFormModal({
             });
             return;
         }
+        setNameError('');
 
         setSaving(true);
         try {
@@ -158,8 +162,12 @@ export function CategoryFormModal({
                         placeholder="Ex: Bolos Decorados, Docinhos, Kits..."
                         required
                         maxLength={60}
+                        error={nameError || undefined}
                         value={name}
-                        onChange={(e) => setName(e.currentTarget.value)}
+                        onChange={(e) => {
+                            setName(e.currentTarget.value);
+                            if (nameError && e.currentTarget.value.trim()) setNameError('');
+                        }}
                     />
 
                     <Box>

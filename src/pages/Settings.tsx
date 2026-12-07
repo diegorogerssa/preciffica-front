@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { api } from '../services/api';
 import { startOnboardingTour } from '../utils/onboardingTour';
-import { toNumeric, DECIMAL_SEPARATORS } from '../utils/format';
+import { toNumeric, DECIMAL_SEPARATORS, handleDecimalPaste } from '../utils/format';
 
 function Settings() {
     const [loading, setLoading] = useState(true);
@@ -217,9 +217,9 @@ function Settings() {
             <Card withBorder radius="md" p="lg">
                 <Stack gap="md">
                     <Group justify="space-between" align="flex-start" wrap="wrap" gap="xs">
-                        <Group gap="xs" wrap="nowrap">
-                            <TrendingUp size={18} color="#059669" />
-                            <Box>
+                        <Group gap="xs" wrap="nowrap" align="flex-start">
+                            <TrendingUp size={18} color="#059669" style={{ flexShrink: 0, marginTop: 2 }} />
+                            <Box style={{ minWidth: 0, flex: 1 }}>
                                 <Text fw={700} size="md">1. Divisão Global do Lucro Líquido</Text>
                                 <Text size="xs" c="dimmed">
                                     Regra global: define como o lucro líquido será repartido e se aplica imediatamente a <strong>todas as receitas e novos pedidos</strong>.
@@ -286,9 +286,9 @@ function Settings() {
             <Card withBorder radius="md" p="lg">
                 <Stack gap="md">
                     <Group justify="space-between" align="flex-start" wrap="wrap" gap="xs">
-                        <Group gap="xs" wrap="nowrap">
-                            <Sliders size={18} color="#2563eb" />
-                            <Box>
+                        <Group gap="xs" wrap="nowrap" align="flex-start">
+                            <Sliders size={18} color="#2563eb" style={{ flexShrink: 0, marginTop: 2 }} />
+                            <Box style={{ minWidth: 0, flex: 1 }}>
                                 <Text fw={700} size="md">2. Valores Padrão para Novas Receitas</Text>
                                 <Text size="xs" c="dimmed">
                                     Apenas <strong>pré-preenchimento inicial</strong> ao clicar em &quot;Nova Receita&quot; (você pode ajustar em cada receita e <strong>não altera receitas já salvas</strong>).
@@ -306,8 +306,10 @@ function Settings() {
                             description="Markup sobre custo com impostos (ex.: 100% dobra o custo)."
                             placeholder="100"
                             min={0}
+                            max={10000}
                             decimalSeparator=","
                             allowedDecimalSeparators={DECIMAL_SEPARATORS}
+                            onPaste={handleDecimalPaste}
                             inputMode="decimal"
                             value={defaultProfit}
                             onChange={setDefaultProfit}
@@ -317,6 +319,7 @@ function Settings() {
                             description="Quantidade padrão produzida pela receita (ex.: 1 bolo)."
                             placeholder="1"
                             min={1}
+                            max={1000000}
                             allowDecimal={false}
                             inputMode="numeric"
                             value={defaultYield}
@@ -330,6 +333,7 @@ function Settings() {
                             max={99.99}
                             decimalSeparator=","
                             allowedDecimalSeparators={DECIMAL_SEPARATORS}
+                            onPaste={handleDecimalPaste}
                             inputMode="decimal"
                             value={defaultCardFee}
                             onChange={setDefaultCardFee}
@@ -342,6 +346,7 @@ function Settings() {
                             max={99.99}
                             decimalSeparator=","
                             allowedDecimalSeparators={DECIMAL_SEPARATORS}
+                            onPaste={handleDecimalPaste}
                             inputMode="decimal"
                             value={defaultPlatformFee}
                             onChange={setDefaultPlatformFee}
@@ -364,9 +369,9 @@ function Settings() {
             {/* Atalho informativo para a nova aba Vitrine */}
             <Card withBorder radius="md" p="md" bg="#f8fafc">
                 <Group justify="space-between" align="center" wrap="wrap" gap="sm">
-                    <Group gap="xs" wrap="nowrap">
-                        <Store size={18} color="#d97706" />
-                        <Box>
+                    <Group gap="xs" wrap="nowrap" align="flex-start">
+                        <Store size={18} color="#d97706" style={{ flexShrink: 0, marginTop: 2 }} />
+                        <Box style={{ minWidth: 0, flex: 1 }}>
                             <Text fw={700} size="sm">Configurações da Vitrine / Cardápio Online</Text>
                             <Text size="xs" c="dimmed">
                                 Agora a Vitrine tem uma aba própria no menu para personalizar cores, banner, categorias e campos do pedido.
@@ -389,9 +394,9 @@ function Settings() {
             {/* BLOCO 3: Migração de Planilha (.xlsx) */}
             <Card withBorder radius="md" p="md" bg="#f0fdf4">
                 <Group justify="space-between" align="center" wrap="wrap" gap="sm">
-                    <Group gap="xs" wrap="nowrap">
-                        <FileSpreadsheet size={20} color="#059669" />
-                        <Box>
+                    <Group gap="xs" wrap="nowrap" align="flex-start">
+                        <FileSpreadsheet size={20} color="#059669" style={{ flexShrink: 0, marginTop: 2 }} />
+                        <Box style={{ minWidth: 0, flex: 1 }}>
                             <Text fw={700} size="sm">Migrar de Planilha (.xlsx)</Text>
                             <Text size="xs" c="dimmed">
                                 Importe seus insumos, fichas técnicas e taxas de uma planilha Excel (inclusive a Planilha 2025) ou baixe nosso modelo pronto.

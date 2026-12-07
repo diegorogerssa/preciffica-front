@@ -15,6 +15,16 @@ export type StoreCheckoutFieldType =
     | 'radio'
     | 'checkbox';
 
+export interface RecipePriceHistoryItem {
+    id: number;
+    recipeId: number;
+    cost: number;
+    suggestedPrice: number;
+    suggestedPlatformPrice: number;
+    recordedAt: string;
+    reason: string;
+}
+
 export interface StoreCheckoutField {
     id: string;
     label: string;
@@ -277,6 +287,40 @@ export interface DashboardMetrics {
     marginPercentage: number;
 }
 
+function extractApiErrorMessage(payload: unknown, status: number): string {
+    if (payload && typeof payload === 'object') {
+        const obj = payload as Record<string, unknown>;
+        if (typeof obj.message === 'string' && obj.message.trim()) {
+            return obj.message.trim();
+        }
+        if (obj.errors && typeof obj.errors === 'object') {
+            const allErrors = Object.values(obj.errors as Record<string, unknown>)
+                .flatMap((v) => (Array.isArray(v) ? v : [v]))
+                .filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
+            if (allErrors.some((m) => /Int32|Decimal|could not be converted|overflow/i.test(m))) {
+                return 'Um ou mais valores numéricos informados são inválidos ou excedem o limite permitido.';
+            }
+            if (allErrors.length > 0) {
+                return allErrors[0];
+            }
+        }
+        if (typeof obj.detail === 'string' && obj.detail.trim()) {
+            return obj.detail.trim();
+        }
+        if (typeof obj.title === 'string' && obj.title.trim()) {
+            if (obj.title.includes('One or more validation errors occurred')) {
+                return 'Dados inválidos. Verifique os campos informados e tente novamente.';
+            }
+            return obj.title.trim();
+        }
+    }
+
+    if (status === 400) return 'Dados inválidos. Verifique os valores informados.';
+    if (status === 404) return 'Registro não encontrado.';
+    if (status >= 500) return 'Erro interno no servidor. Tente novamente em instantes.';
+    return `Não foi possível concluir a operação (código ${status}).`;
+}
+
 export interface ApiResponse<T> {
     data: T;
     isSuccess: boolean;
@@ -529,7 +573,7 @@ class ApiService {
         const payload = await response.json().catch(() => null);
 
         if (!response.ok || (payload && payload.isSuccess === false)) {
-            throw new Error(payload?.message || `HTTP error! status: ${response.status}`);
+            throw new Error(extractApiErrorMessage(payload, response.status));
         }
 
         return payload;
@@ -798,6 +842,10 @@ class ApiService {
         return this.request<Recipe>(`/recipes/${id}`);
     }
 
+    async getRecipeHistory(id: number) {
+        return this.request<RecipePriceHistoryItem[]>(`/recipes/${id}/history`);
+    }
+
     async createRecipe(data: Partial<Recipe>) {
         return this.request<number>('/recipes', {
             method: 'POST',
@@ -868,7 +916,7 @@ class ApiService {
 
         const payload = await response.json().catch(() => null);
         if (!response.ok || (payload && payload.isSuccess === false)) {
-            throw new Error(payload?.message || `HTTP error! status: ${response.status}`);
+            throw new Error(extractApiErrorMessage(payload, response.status));
         }
         return payload;
     }
@@ -952,7 +1000,7 @@ class ApiService {
 
         const payload = await response.json().catch(() => null);
         if (!response.ok || (payload && payload.isSuccess === false)) {
-            throw new Error(payload?.message || `HTTP error! status: ${response.status}`);
+            throw new Error(extractApiErrorMessage(payload, response.status));
         }
         return payload;
     }

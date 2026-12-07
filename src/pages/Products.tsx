@@ -11,7 +11,7 @@ import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip } from 'rec
 import { api, type Product, type PriceHistoryItem } from '../services/api';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { notifications } from '@mantine/notifications';
-import { formatCurrency, toNumeric, DECIMAL_SEPARATORS } from '../utils/format';
+import { formatCurrency, toNumeric, DECIMAL_SEPARATORS, handleDecimalPaste } from '../utils/format';
 
 const UNIT_OPTIONS = [
     { value: 'g', label: 'Gramas (g)' },
@@ -130,10 +130,37 @@ function Products() {
         const priceVal = toNumeric(form.price);
         const unitWeightVal = toNumeric(form.unitWeightGrams);
 
-        if (pkgQty <= 0) {
+        if (!form.name.trim()) {
             notifications.show({
                 title: 'Atenção',
-                message: 'Informe uma quantidade de embalagem maior que zero.',
+                message: 'Informe o nome do ingrediente.',
+                color: 'yellow',
+            });
+            return;
+        }
+
+        if (pkgQty <= 0 || pkgQty > 1000000) {
+            notifications.show({
+                title: 'Atenção',
+                message: 'A quantidade da embalagem deve estar entre 1 e 1.000.000.',
+                color: 'yellow',
+            });
+            return;
+        }
+
+        if (priceVal <= 0) {
+            notifications.show({
+                title: 'Atenção',
+                message: 'Informe um preço pago maior que zero (R$ 0,01 ou mais).',
+                color: 'yellow',
+            });
+            return;
+        }
+
+        if (priceVal > 10000000) {
+            notifications.show({
+                title: 'Atenção',
+                message: 'O preço pago não pode ultrapassar R$ 10.000.000,00.',
                 color: 'yellow',
             });
             return;
@@ -526,6 +553,7 @@ function Products() {
                                                                 style={{
                                                                     width: 34,
                                                                     height: 34,
+                                                                    flexShrink: 0,
                                                                     borderRadius: 8,
                                                                     backgroundColor: '#ecfdf5',
                                                                     color: '#059669',
@@ -536,16 +564,16 @@ function Products() {
                                                             >
                                                                 <Package size={16} />
                                                             </Box>
-                                                            <Box>
-                                                                <Text fw={600} size="sm">{product.name}</Text>
+                                                            <Box style={{ minWidth: 0, maxWidth: 260 }}>
+                                                                <Text fw={600} size="sm" truncate title={product.name}>{product.name}</Text>
                                                                 <Text size="xs" c="dimmed">Ref: #{product.id}</Text>
                                                             </Box>
                                                         </Group>
                                                     </Table.Td>
                                                     <Table.Td>
-                                                        <Group gap={6} c="dimmed">
-                                                            <Store size={14} />
-                                                            <Text size="sm">{product.supplier || '—'}</Text>
+                                                        <Group gap={6} c="dimmed" wrap="nowrap">
+                                                            <Store size={14} style={{ flexShrink: 0 }} />
+                                                            <Text size="sm" truncate maw={180} title={product.supplier || undefined}>{product.supplier || '—'}</Text>
                                                         </Group>
                                                     </Table.Td>
                                                     <Table.Td>
@@ -733,9 +761,11 @@ function Products() {
                                 description="Use g ou ml (ex.: 1 kg = 1000 g · 1 L = 1000 ml)"
                                 placeholder="Ex: 1000"
                                 min={1}
+                                max={1000000}
                                 required
                                 decimalSeparator=","
                                 allowedDecimalSeparators={DECIMAL_SEPARATORS}
+                                onPaste={handleDecimalPaste}
                                 inputMode="decimal"
                                 value={form.packageQuantity}
                                 onChange={(val) => setForm({ ...form, packageQuantity: val })}
@@ -773,9 +803,11 @@ function Products() {
                                 description="Usado no cálculo de Peso Aproximado e Preço por Kg (ex.: 55 g para ovo; deixe vazio para caixas/embalagens)."
                                 placeholder="Ex: 55"
                                 min={0}
+                                max={1000000}
                                 decimalScale={2}
                                 decimalSeparator=","
                                 allowedDecimalSeparators={DECIMAL_SEPARATORS}
+                                onPaste={handleDecimalPaste}
                                 inputMode="decimal"
                                 value={form.unitWeightGrams}
                                 onChange={(val) => setForm({ ...form, unitWeightGrams: val })}
@@ -793,8 +825,10 @@ function Products() {
                             decimalScale={2}
                             decimalSeparator=","
                             allowedDecimalSeparators={DECIMAL_SEPARATORS}
+                            onPaste={handleDecimalPaste}
                             inputMode="decimal"
-                            min={0}
+                            min={0.01}
+                            max={10000000}
                             required
                             value={form.price}
                             onChange={(val) => setForm({ ...form, price: val })}
@@ -927,8 +961,10 @@ function Products() {
                                             decimalScale={2}
                                             decimalSeparator=","
                                             allowedDecimalSeparators={DECIMAL_SEPARATORS}
+                                            onPaste={handleDecimalPaste}
                                             inputMode="decimal"
-                                            min={0}
+                                            min={0.01}
+                                            max={10000000}
                                             required
                                             value={newPurchase.price}
                                             onChange={(val) => setNewPurchase({ ...newPurchase, price: val })}

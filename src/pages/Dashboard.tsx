@@ -134,12 +134,13 @@ function Dashboard() {
                             { label: 'Tudo', value: 'all' },
                         ]}
                     />
-                    <Group gap="xs" w={{ base: '100%', sm: 'auto' }} grow>
+                    <Group gap="xs" w={{ base: '100%', sm: 'auto' }} wrap="nowrap">
                         <Button
                             variant="light"
                             size="xs"
                             leftSection={<ChefHat size={15} />}
                             onClick={() => navigate('/recipes')}
+                            style={{ whiteSpace: 'nowrap' }}
                         >
                             Receitas
                         </Button>
@@ -147,6 +148,7 @@ function Dashboard() {
                             size="xs"
                             leftSection={<Plus size={15} />}
                             onClick={() => navigate('/orders')}
+                            style={{ whiteSpace: 'nowrap' }}
                         >
                             Novo Pedido
                         </Button>
@@ -159,8 +161,8 @@ function Dashboard() {
                     const Icon = kpi.icon;
                     return (
                         <Card key={kpi.label} withBorder radius="md" p="lg">
-                            <Group justify="space-between" align="flex-start">
-                                <Box>
+                            <Group justify="space-between" align="flex-start" wrap="nowrap" gap="xs">
+                                <Box style={{ minWidth: 0 }}>
                                     <Text size="xs" fw={600} c="dimmed" tt="uppercase">
                                         {kpi.label}
                                     </Text>
@@ -172,6 +174,7 @@ function Dashboard() {
                                     style={{
                                         width: 40,
                                         height: 40,
+                                        flexShrink: 0,
                                         borderRadius: 10,
                                         backgroundColor: kpi.bg,
                                         color: kpi.color,

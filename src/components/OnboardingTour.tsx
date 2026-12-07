@@ -253,17 +253,22 @@ export function OnboardingTour() {
     const cardWidth = Math.min(390, viewport.width - 24);
     const estimatedCardHeight = 290;
 
-    let cardTop = Math.max(16, (viewport.height - estimatedCardHeight) / 2);
+    let cardTop: number | undefined = Math.max(16, (viewport.height - estimatedCardHeight) / 2);
+    let cardBottom: number | undefined;
+    let cardMaxHeight: number | undefined = viewport.height - 32;
     let cardLeft = Math.max(12, (viewport.width - cardWidth) / 2);
 
     if (targetRect) {
         if (isMobile) {
-            // Place cleanly above bottom nav or below top header
+            // Place cleanly above bottom nav (using bottom anchor so taller steps never overlap) or below top header
             const targetCenterY = targetRect.top + targetRect.height / 2;
             if (targetCenterY > viewport.height * 0.55) {
-                cardTop = Math.max(16, targetRect.top - estimatedCardHeight - 16);
+                cardTop = undefined;
+                cardBottom = Math.max(16, viewport.height - targetRect.top + 14);
+                cardMaxHeight = Math.max(180, targetRect.top - 26);
             } else {
                 cardTop = Math.min(viewport.height - estimatedCardHeight - 16, targetRect.top + targetRect.height + 14);
+                cardMaxHeight = Math.max(180, viewport.height - cardTop - 16);
             }
             cardLeft = Math.max(12, (viewport.width - cardWidth) / 2);
         } else {
@@ -369,8 +374,11 @@ export function OnboardingTour() {
                     style={{
                         position: 'fixed',
                         top: cardTop,
+                        bottom: cardBottom,
                         left: cardLeft,
                         width: cardWidth,
+                        maxHeight: cardMaxHeight,
+                        overflowY: 'auto',
                         zIndex: 460,
                         border: '1px solid #d1fae5',
                         backgroundColor: '#ffffff',

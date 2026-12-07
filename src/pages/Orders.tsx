@@ -12,7 +12,7 @@ import { notifications } from '@mantine/notifications';
 import { api, type Order, type Recipe, type Client } from '../services/api';
 import { ClientModal } from '../components/ClientModal';
 import { ConfirmModal } from '../components/ConfirmModal';
-import { formatCurrency, toNumeric, DECIMAL_SEPARATORS } from '../utils/format';
+import { formatCurrency, toNumeric, DECIMAL_SEPARATORS, handleDecimalPaste } from '../utils/format';
 import { ORDER_STATUS_OPTIONS, getOrderStatusMeta } from '../utils/orderStatus';
 import { PrintOrdersModal } from '../components/PrintOrdersModal';
 
@@ -379,6 +379,8 @@ function Orders() {
                                     <NumberInput
                                         w={{ base: 'calc(100% - 56px)', sm: 90 }}
                                         min={1}
+                                        max={1000000}
+                                        allowDecimal={false}
                                         placeholder="1"
                                         inputMode="numeric"
                                         value={qty}
@@ -421,6 +423,8 @@ function Orders() {
                                                                         size="xs"
                                                                         w={75}
                                                                         min={1}
+                                                                        max={1000000}
+                                                                        allowDecimal={false}
                                                                         inputMode="numeric"
                                                                         value={item.quantity}
                                                                         onChange={(val) =>
@@ -472,6 +476,8 @@ function Orders() {
                                                                     size="xs"
                                                                     w={75}
                                                                     min={1}
+                                                                    max={1000000}
+                                                                    allowDecimal={false}
                                                                     inputMode="numeric"
                                                                     value={item.quantity}
                                                                     onChange={(val) =>
@@ -561,8 +567,10 @@ function Orders() {
                                         decimalScale={2}
                                         decimalSeparator=","
                                         allowedDecimalSeparators={DECIMAL_SEPARATORS}
+                                        onPaste={handleDecimalPaste}
                                         inputMode="decimal"
                                         min={0}
+                                        max={1000000}
                                         value={deliveryFee}
                                         onChange={setDeliveryFee}
                                     />

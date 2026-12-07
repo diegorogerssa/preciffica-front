@@ -66,10 +66,8 @@ export function CategoryIconPicker({
             <Box
                 style={{
                     display: 'flex',
+                    flexWrap: 'wrap',
                     gap: 6,
-                    overflowX: 'auto',
-                    paddingBottom: 4,
-                    scrollbarWidth: 'thin',
                 }}
             >
                 {CATEGORY_ICON_GROUPS.map((grp) => {

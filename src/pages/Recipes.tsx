@@ -3,21 +3,21 @@ import {
     Button, Card, SimpleGrid, Group, Stack, Text, Title, Box, Badge,
     Modal, TextInput, NumberInput, Textarea, Grid, Divider, Table,
     ActionIcon, FileInput, Image, Loader, Alert, Tooltip, Radio, Switch,
-    Center, Checkbox
+    Center, Checkbox, Paper
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import {
     Plus, ChevronLeft, Save, Trash2, Upload, Pencil, Copy, Search,
     AlertTriangle, RefreshCw, X, Check, Settings as SettingsIcon, Star,
-    ChefHat, Eye, EyeOff, Flame, FolderPlus, Package, Weight, CheckSquare
+    ChefHat, Eye, EyeOff, Flame, FolderPlus, Package, Weight, CheckSquare, History
 } from 'lucide-react';
-import { api, type Product, type Recipe, type RecipeImage, type StoreCategory, type GlobalSettings } from '../services/api';
+import { api, type Product, type Recipe, type RecipeImage, type RecipePriceHistoryItem, type StoreCategory, type GlobalSettings } from '../services/api';
 import { getCategoryIconByKey } from '../constants/categoryIcons';
 import { CardImageCarousel } from '../components/CardImageCarousel';
 import { CategoryFormModal } from '../components/CategoryFormModal';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { ResponsiveSelect } from '../components/ResponsiveSelect';
-import { formatCurrency, toNumeric, DECIMAL_SEPARATORS } from '../utils/format';
+import { formatCurrency, toNumeric, DECIMAL_SEPARATORS, handleDecimalPaste } from '../utils/format';
 
 function formatRecipeWeight(grams?: number): string | null {
     if (!grams || grams <= 0) return null;
@@ -75,6 +75,8 @@ function Recipes() {
 
     // Detail modal & delete confirm
     const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
+    const [recipeHistory, setRecipeHistory] = useState<RecipePriceHistoryItem[]>([]);
+    const [loadingRecipeHistory, setLoadingRecipeHistory] = useState(false);
     const [deleteRecipeId, setDeleteRecipeId] = useState<number | null>(null);
     const [deleting, setDeleting] = useState(false);
     const [togglingVisibilityIds, setTogglingVisibilityIds] = useState<number[]>([]);
@@ -103,6 +105,30 @@ function Recipes() {
     useEffect(() => {
         loadData();
     }, []);
+
+    useEffect(() => {
+        if (!selectedRecipe) {
+            setRecipeHistory([]);
+            return;
+        }
+        let cancelled = false;
+        setLoadingRecipeHistory(true);
+        api.getRecipeHistory(selectedRecipe.id)
+            .then((res) => {
+                if (!cancelled && res.isSuccess && res.data) {
+                    setRecipeHistory(res.data);
+                }
+            })
+            .catch(() => {
+                if (!cancelled) setRecipeHistory([]);
+            })
+            .finally(() => {
+                if (!cancelled) setLoadingRecipeHistory(false);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [selectedRecipe]);
 
     const loadData = async () => {
         setLoading(true);
@@ -877,15 +903,15 @@ function Recipes() {
                                                 setIsDirty(true);
                                             }}
                                         />
-                                        <Box>
-                                            <Group align="flex-end" gap="xs" wrap="nowrap">
+                                        <Box style={{ minWidth: 0 }}>
+                                            <Group align="flex-end" gap="xs" wrap="wrap">
                                                 <ResponsiveSelect
                                                     label="Categoria (para Vitrine)"
                                                     modalTitle="Selecionar Categoria"
                                                     placeholder={
                                                         categorySelectOptions.length === 0
-                                                            ? 'Crie uma categoria ao lado'
-                                                            : 'Selecione uma categoria...'
+                                                            ? 'Nenhuma categoria'
+                                                            : 'Selecione...'
                                                     }
                                                     clearable
                                                     data={categorySelectOptions}
@@ -894,7 +920,7 @@ function Recipes() {
                                                         setCategory(val || '');
                                                         setIsDirty(true);
                                                     }}
-                                                    style={{ flex: 1 }}
+                                                    style={{ flex: 1, minWidth: 160 }}
                                                 />
                                                 <Button
                                                     type="button"
@@ -1031,8 +1057,10 @@ function Recipes() {
                                             description="Percentual único para impostos, água, luz, gás e custos fixos"
                                             placeholder="30"
                                             min={0}
+                                            max={10000}
                                             decimalSeparator=","
                                             allowedDecimalSeparators={DECIMAL_SEPARATORS}
+                                            onPaste={handleDecimalPaste}
                                             inputMode="decimal"
                                             value={fixedVariableCostsPct}
                                             onChange={(val) => {
@@ -1045,8 +1073,10 @@ function Recipes() {
                                             description="Markup sobre custo com impostos (ex.: 100% dobra o custo)"
                                             placeholder="100"
                                             min={0}
+                                            max={10000}
                                             decimalSeparator=","
                                             allowedDecimalSeparators={DECIMAL_SEPARATORS}
+                                            onPaste={handleDecimalPaste}
                                             inputMode="decimal"
                                             value={profitPct}
                                             onChange={(val) => {
@@ -1059,6 +1089,7 @@ function Recipes() {
                                             description="Divide o valor sugerido por unidade (ex.: 1 bolo ou 50 doces)"
                                             placeholder="1"
                                             min={1}
+                                            max={1000000}
                                             allowDecimal={false}
                                             inputMode="numeric"
                                             value={yieldQty}
@@ -1074,6 +1105,7 @@ function Recipes() {
                                             max={99.99}
                                             decimalSeparator=","
                                             allowedDecimalSeparators={DECIMAL_SEPARATORS}
+                                            onPaste={handleDecimalPaste}
                                             inputMode="decimal"
                                             value={cardFeePct}
                                             onChange={(val) => {
@@ -1088,6 +1120,7 @@ function Recipes() {
                                             max={99.99}
                                             decimalSeparator=","
                                             allowedDecimalSeparators={DECIMAL_SEPARATORS}
+                                            onPaste={handleDecimalPaste}
                                             inputMode="decimal"
                                             value={platformFeePct}
                                             onChange={(val) => {
@@ -1770,6 +1803,8 @@ function Recipes() {
                                         radius="xl"
                                         variant={active ? 'filled' : 'light'}
                                         color={active ? 'emerald' : 'gray'}
+                                        style={{ maxWidth: '100%' }}
+                                        styles={{ label: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }}
                                         leftSection={
                                             cat.storeCat?.imageUrl ? (
                                                 <img
@@ -2584,6 +2619,81 @@ function Recipes() {
                                                 </Text>
                                             </Group>
                                         </Stack>
+                                    </Card>
+
+                                    {/* Histórico de Reajustes */}
+                                    <Card withBorder radius="md" p="md" bg="#f8fafc">
+                                        <Group justify="space-between" mb="xs">
+                                            <Group gap={6}>
+                                                <History size={15} color="#059669" />
+                                                <Text size="xs" fw={700} tt="uppercase" c="dimmed">
+                                                    Histórico de Reajustes
+                                                </Text>
+                                            </Group>
+                                            {recipeHistory.length > 0 && (
+                                                <Badge size="xs" variant="light" color="gray">
+                                                    {recipeHistory.length} {recipeHistory.length === 1 ? 'registro' : 'registros'}
+                                                </Badge>
+                                            )}
+                                        </Group>
+                                        {loadingRecipeHistory ? (
+                                            <Group gap="xs" py="xs">
+                                                <Loader size="xs" />
+                                                <Text size="xs" c="dimmed">Carregando histórico...</Text>
+                                            </Group>
+                                        ) : recipeHistory.length === 0 ? (
+                                            <Text size="xs" c="dimmed">Nenhum registro de reajuste encontrado.</Text>
+                                        ) : (
+                                            <Stack gap={6} mah={210} style={{ overflowY: 'auto' }}>
+                                                {recipeHistory.map((item, idx) => {
+                                                    const prev = recipeHistory[idx + 1];
+                                                    const diff = prev ? item.suggestedPrice - prev.suggestedPrice : 0;
+                                                    const diffPct = prev && prev.suggestedPrice > 0
+                                                        ? (diff / prev.suggestedPrice) * 100
+                                                        : 0;
+                                                    return (
+                                                        <Paper key={item.id} withBorder radius="sm" p="xs" bg="#ffffff">
+                                                            <Group justify="space-between" align="flex-start" wrap="nowrap" gap="xs">
+                                                                <Box style={{ minWidth: 0 }}>
+                                                                    <Text size="xs" fw={600} truncate title={item.reason}>
+                                                                        {item.reason}
+                                                                    </Text>
+                                                                    <Text size="11px" c="dimmed">
+                                                                        {new Date(item.recordedAt).toLocaleString('pt-BR', {
+                                                                            day: '2-digit',
+                                                                            month: '2-digit',
+                                                                            year: 'numeric',
+                                                                            hour: '2-digit',
+                                                                            minute: '2-digit',
+                                                                        })}
+                                                                    </Text>
+                                                                </Box>
+                                                                <Box style={{ textAlign: 'right', flexShrink: 0 }}>
+                                                                    <Text size="xs" fw={700} c="emerald.7">
+                                                                        {formatCurrency(item.suggestedPrice)}
+                                                                    </Text>
+                                                                    <Text size="11px" c="dimmed">
+                                                                        Custo: {formatCurrency(item.cost)} · Plat.: {formatCurrency(item.suggestedPlatformPrice)}
+                                                                    </Text>
+                                                                    {prev && Math.abs(diff) >= 0.01 && (
+                                                                        <Badge
+                                                                            size="xs"
+                                                                            variant="light"
+                                                                            color={diff > 0 ? 'red' : 'emerald'}
+                                                                            mt={2}
+                                                                        >
+                                                                            {diff > 0 ? '+' : ''}
+                                                                            {formatCurrency(diff)} ({diff > 0 ? '+' : ''}
+                                                                            {diffPct.toFixed(1)}%)
+                                                                        </Badge>
+                                                                    )}
+                                                                </Box>
+                                                            </Group>
+                                                        </Paper>
+                                                    );
+                                                })}
+                                            </Stack>
+                                        )}
                                     </Card>
 
                                     <Group justify="space-between" mt="auto" pt="xs">
