@@ -324,6 +324,55 @@ export interface CsvCashFlowReviewItem {
     alerts: CsvFieldAlert[];
 }
 
+export interface CashFlowEntry {
+    id: number;
+    date: string;
+    description: string;
+    type: 'Entrada' | 'Saida' | string;
+    amount: number;
+    category?: string | null;
+    orderId?: number | null;
+    source: 'Manual' | 'Pedido' | 'Importacao' | string;
+    createdAt: string;
+}
+
+export interface CashFlowMonthSummary {
+    month: number;
+    monthName: string;
+    income: number;
+    expense: number;
+    balance: number;
+}
+
+export interface CashFlowSummary {
+    year: number;
+    months: CashFlowMonthSummary[];
+    totalIncome: number;
+    totalExpense: number;
+    totalBalance: number;
+}
+
+export interface SaveCashFlowEntryPayload {
+    date: string;
+    description: string;
+    type: 'Entrada' | 'Saida';
+    amount: number;
+    category?: string | null;
+    orderId?: number | null;
+}
+
+export interface BulkImportCashFlowItem {
+    date: string;
+    description: string;
+    type: 'Entrada' | 'Saida';
+    amount: number;
+    category?: string | null;
+}
+
+export interface CashFlowBulkImportResult {
+    importedCount: number;
+}
+
 export interface CsvInspectResult {
     fileName: string;
     products: CsvProductReviewItem[];
@@ -1158,6 +1207,48 @@ class ApiService {
         link.click();
         link.remove();
         window.URL.revokeObjectURL(url);
+    }
+
+    // Cash Flow
+    async getCashFlowEntries(params?: { year?: number; month?: number; type?: string; search?: string }) {
+        const qs = new URLSearchParams();
+        if (params?.year) qs.set('year', String(params.year));
+        if (params?.month) qs.set('month', String(params.month));
+        if (params?.type) qs.set('type', params.type);
+        if (params?.search?.trim()) qs.set('search', params.search.trim());
+        const suffix = qs.toString() ? `?${qs.toString()}` : '';
+        return this.request<CashFlowEntry[]>(`/cash-flow${suffix}`);
+    }
+
+    async getCashFlowSummary(year: number) {
+        return this.request<CashFlowSummary>(`/cash-flow/summary?year=${year}`);
+    }
+
+    async createCashFlowEntry(payload: SaveCashFlowEntryPayload) {
+        return this.request<number>('/cash-flow', {
+            method: 'POST',
+            body: JSON.stringify(payload),
+        });
+    }
+
+    async updateCashFlowEntry(id: number, payload: SaveCashFlowEntryPayload) {
+        return this.request<boolean>(`/cash-flow/${id}`, {
+            method: 'PUT',
+            body: JSON.stringify(payload),
+        });
+    }
+
+    async deleteCashFlowEntry(id: number) {
+        return this.request<boolean>(`/cash-flow/${id}`, {
+            method: 'DELETE',
+        });
+    }
+
+    async bulkImportCashFlow(entries: BulkImportCashFlowItem[]) {
+        return this.request<CashFlowBulkImportResult>('/cash-flow/bulk-import', {
+            method: 'POST',
+            body: JSON.stringify({ entries }),
+        });
     }
 }
 

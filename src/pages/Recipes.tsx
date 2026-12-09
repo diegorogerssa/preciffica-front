@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import {
     Button, Card, SimpleGrid, Group, Stack, Text, Title, Box, Badge,
-    Modal, TextInput, NumberInput, Textarea, Grid, Divider, Table,
+    Modal, TextInput, NumberInput, Textarea, Grid, Divider, Table, SegmentedControl,
     ActionIcon, FileInput, Image, Loader, Alert, Tooltip, Radio, Switch,
     Center, Checkbox, Paper, Collapse
 } from '@mantine/core';
@@ -10,7 +10,7 @@ import {
     Plus, ChevronLeft, Save, Trash2, Upload, Pencil, Copy, Search,
     AlertTriangle, RefreshCw, X, Check, Settings as SettingsIcon, Star,
     ChefHat, Eye, EyeOff, Flame, FolderPlus, Package, Weight, CheckSquare, History,
-    ChevronDown, ChevronUp, ExternalLink
+    ChevronDown, ChevronUp, ExternalLink, LayoutGrid, List, ArrowLeft
 } from 'lucide-react';
 import { api, type Product, type Recipe, type RecipeImage, type RecipePriceHistoryItem, type StoreCategory, type GlobalSettings } from '../services/api';
 import { getCategoryIconByKey } from '../constants/categoryIcons';
@@ -19,6 +19,7 @@ import { CategoryFormModal } from '../components/CategoryFormModal';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { ResponsiveSelect } from '../components/ResponsiveSelect';
 import { formatCurrency, toNumeric, DECIMAL_SEPARATORS, handleDecimalPaste } from '../utils/format';
+import { useRegisterUnsavedChanges } from '../contexts/unsavedChangesDef';
 
 function formatRecipeWeight(grams?: number): string | null {
     if (!grams || grams <= 0) return null;
@@ -89,7 +90,24 @@ function Recipes() {
     const [minPriceFilter, setMinPriceFilter] = useState<number | string>('');
     const [maxPriceFilter, setMaxPriceFilter] = useState<number | string>('');
     const [onlyOutdatedFilter, setOnlyOutdatedFilter] = useState(false);
-    const [sortBy, setSortBy] = useState<string>('name');
+    const [sortBy, setSortBy] = useState<string>('recent');
+    const [viewMode, setViewMode] = useState<'cards' | 'list'>(() => {
+        try {
+            const saved = localStorage.getItem('preciffica_recipes_view_mode');
+            return saved === 'list' ? 'list' : 'cards';
+        } catch {
+            return 'cards';
+        }
+    });
+    const handleViewModeChange = (val: string) => {
+        const next = val === 'list' ? 'list' : 'cards';
+        setViewMode(next);
+        try {
+            localStorage.setItem('preciffica_recipes_view_mode', next);
+        } catch {
+            // ignore
+        }
+    };
     const [categoryModalOpen, setCategoryModalOpen] = useState(false);
 
     // View mode: catalog | form (create or edit)
@@ -98,6 +116,8 @@ function Recipes() {
     const [saving, setSaving] = useState(false);
     const [isDirty, setIsDirty] = useState(false);
     const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
+
+    useRegisterUnsavedChanges('recipes-form', isFormOpen && isDirty);
 
     // Add Ingredient Modal (mobile-friendly)
     const [ingredientModalOpen, setIngredientModalOpen] = useState(false);
@@ -108,7 +128,32 @@ function Recipes() {
 
     // Detail modal & delete confirm
     const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
+    const [recipeNavStack, setRecipeNavStack] = useState<Recipe[]>([]);
     const [expandedSubRecipeIds, setExpandedSubRecipeIds] = useState<number[]>([]);
+
+    const openDetailsModal = (recipe: Recipe) => {
+        setRecipeNavStack([]);
+        setExpandedSubRecipeIds([]);
+        setSelectedRecipe(recipe);
+    };
+
+    const navigateToRecipe = (target: Recipe) => {
+        if (selectedRecipe) {
+            setRecipeNavStack((prev) => [...prev, selectedRecipe]);
+        }
+        setExpandedSubRecipeIds([]);
+        setSelectedRecipe(target);
+    };
+
+    const navigateBackRecipe = () => {
+        setRecipeNavStack((prev) => {
+            if (prev.length === 0) return prev;
+            const last = prev[prev.length - 1];
+            setExpandedSubRecipeIds([]);
+            setSelectedRecipe(last);
+            return prev.slice(0, -1);
+        });
+    };
     const [recipeHistory, setRecipeHistory] = useState<RecipePriceHistoryItem[]>([]);
     const [loadingRecipeHistory, setLoadingRecipeHistory] = useState(false);
     const [deleteRecipeId, setDeleteRecipeId] = useState<number | null>(null);
@@ -846,7 +891,7 @@ function Recipes() {
         minPriceFilter !== '' ||
         maxPriceFilter !== '' ||
         onlyOutdatedFilter ||
-        sortBy !== 'name';
+        sortBy !== 'recent';
 
     const clearFilters = () => {
         setSearch('');
@@ -855,7 +900,7 @@ function Recipes() {
         setMinPriceFilter('');
         setMaxPriceFilter('');
         setOnlyOutdatedFilter(false);
-        setSortBy('name');
+        setSortBy('recent');
     };
 
     const filteredRecipes = useMemo(() => {
@@ -900,6 +945,7 @@ function Recipes() {
             const marginA = priceA > 0 ? ((priceA - unitCostA) / priceA) * 100 : 0;
             const marginB = priceB > 0 ? ((priceB - unitCostB) / priceB) * 100 : 0;
 
+            if (sortBy === 'recent') return b.id - a.id;
             if (sortBy === 'best_sellers') {
                 const diffSold = (b.totalSold || 0) - (a.totalSold || 0);
                 if (diffSold !== 0) return diffSold;
@@ -1009,6 +1055,7 @@ function Recipes() {
                                                 setIsDirty(true);
                                             }}
                                         />
+                                        {!isSubRecipe && (
                                         <Box style={{ minWidth: 0 }}>
                                             <Group align="flex-end" gap="xs" wrap="wrap">
                                                 <ResponsiveSelect
@@ -1043,6 +1090,7 @@ function Recipes() {
                                                 Use suas categorias da Vitrine ou crie uma nova agora.
                                             </Text>
                                         </Box>
+                                        )}
                                     </SimpleGrid>
 
                                     <Box>
@@ -1132,42 +1180,49 @@ function Recipes() {
                                         )}
                                     </Box>
 
-                                    <SimpleGrid cols={{ base: 1, sm: 2 }} mt={4}>
-                                        <Switch
-                                            label="Exibir na Vitrine / Cardápio Online"
-                                            description="Quando sua vitrine estiver habilitada, este produto aparece para seus clientes."
-                                            checked={showInCatalog}
-                                            onChange={(e) => {
-                                                setShowInCatalog(e.currentTarget.checked);
-                                                setIsDirty(true);
-                                            }}
-                                            color="emerald"
-                                        />
-                                        <Switch
-                                            label="Destaque na Vitrine"
-                                            description="Prioriza este item na seção Mais Pedidos do Momento."
-                                            checked={isFeatured}
-                                            onChange={(e) => {
-                                                setIsFeatured(e.currentTarget.checked);
-                                                setIsDirty(true);
-                                            }}
-                                            color="yellow"
-                                            disabled={!showInCatalog}
-                                        />
-                                    </SimpleGrid>
                                     <Switch
                                         label="Pode ser usada como ingrediente em outras receitas"
                                         description="Habilita esta receita como sub-receita reutilizável na composição de outras fichas técnicas."
                                         checked={isSubRecipe}
                                         onChange={(e) => {
-                                            setIsSubRecipe(e.currentTarget.checked);
+                                            const checked = e.currentTarget.checked;
+                                            setIsSubRecipe(checked);
+                                            if (checked) {
+                                                setShowInCatalog(false);
+                                                setIsFeatured(false);
+                                            }
                                             setIsDirty(true);
                                         }}
                                         color="violet"
                                     />
-                                    <Divider my="xs" />
-                                    <Text fw={600} size="xs" c="dimmed">% Taxas, Lucro & Rendimento da Receita</Text>
-                                    <SimpleGrid cols={{ base: 1, sm: 2 }}>
+                                    {!isSubRecipe && (
+                                        <>
+                                            <SimpleGrid cols={{ base: 1, sm: 2 }} mt={4}>
+                                                <Switch
+                                                    label="Exibir na Vitrine / Cardápio Online"
+                                                    description="Quando sua vitrine estiver habilitada, este produto aparece para seus clientes."
+                                                    checked={showInCatalog}
+                                                    onChange={(e) => {
+                                                        setShowInCatalog(e.currentTarget.checked);
+                                                        setIsDirty(true);
+                                                    }}
+                                                    color="emerald"
+                                                />
+                                                <Switch
+                                                    label="Destaque na Vitrine"
+                                                    description="Prioriza este item na seção Mais Pedidos do Momento."
+                                                    checked={isFeatured}
+                                                    onChange={(e) => {
+                                                        setIsFeatured(e.currentTarget.checked);
+                                                        setIsDirty(true);
+                                                    }}
+                                                    color="yellow"
+                                                    disabled={!showInCatalog}
+                                                />
+                                            </SimpleGrid>
+                                            <Divider my="xs" />
+                                            <Text fw={600} size="xs" c="dimmed">% Taxas, Lucro & Rendimento da Receita</Text>
+                                            <SimpleGrid cols={{ base: 1, sm: 2 }}>
                                         <NumberInput
                                             label="Custos Fixos e Variáveis (%)"
                                             description="Percentual único para impostos, água, luz, gás e custos fixos"
@@ -1244,7 +1299,9 @@ function Recipes() {
                                                 setIsDirty(true);
                                             }}
                                         />
-                                    </SimpleGrid>
+                                            </SimpleGrid>
+                                        </>
+                                    )}
                                 </Stack>
                             </Card>
 
@@ -1593,6 +1650,8 @@ function Recipes() {
                                         <Text size="xs">Custo Insumos (Base)</Text>
                                         <Text size="xs" fw={600}>{formatCurrency(baseCost)}</Text>
                                     </Group>
+                                    {!isSubRecipe && (
+                                        <>
                                     <Group justify="space-between">
                                         <Text size="xs">Impostos/Custos (+{internalTaxesPct}%)</Text>
                                         <Text size="xs" c="red.6">+ {formatCurrency(taxesAmount)}</Text>
@@ -1694,16 +1753,20 @@ function Recipes() {
                                         <Text size="xs">Lucro Salário ({salaryProfitPct}%)</Text>
                                         <Text size="xs" fw={600} c="emerald.7">{formatCurrency(salaryProfit)}</Text>
                                     </Group>
+                                        </>
+                                    )}
                                 </Stack>
                             </Card>
 
                             <Box className="card-dark">
                                 <Text size="xs" fw={700} c="gray.4" mb="xs">INDICADORES</Text>
                                 <Group justify="space-between">
-                                    <Box>
-                                        <Text size="xs" c="gray.4">Preço por Kg</Text>
-                                        <Text fw={700} size="lg" c="emerald.4">{formatCurrency(pricePerKg)}</Text>
-                                    </Box>
+                                    {!isSubRecipe && (
+                                        <Box>
+                                            <Text size="xs" c="gray.4">Preço por Kg</Text>
+                                            <Text fw={700} size="lg" c="emerald.4">{formatCurrency(pricePerKg)}</Text>
+                                        </Box>
+                                    )}
                                     <Box>
                                         <Text size="xs" c="gray.4">Peso Aproximado</Text>
                                         <Text fw={700} size="md">{formatApproxWeight(approxWeightGrams)}</Text>
@@ -1718,8 +1781,8 @@ function Recipes() {
                 <Box className="form-sticky-bar">
                     <Group justify="space-between" align="center" wrap="nowrap" gap="sm">
                         <Box>
-                            <Text size="xs" c="dimmed">Preço Final</Text>
-                            <Text fw={700} size="md" c="emerald.7">{formatCurrency(activeFinalPrice)}</Text>
+                            <Text size="xs" c="dimmed">{isSubRecipe ? 'Custo Total da Sub-receita' : 'Preço Final'}</Text>
+                            <Text fw={700} size="md" c="emerald.7">{formatCurrency(isSubRecipe ? baseCost : activeFinalPrice)}</Text>
                         </Box>
                         <Group gap="xs" wrap="nowrap">
                             <Button
@@ -1980,19 +2043,30 @@ function Recipes() {
             </Group>
 
             {selectionMode && (
-                <Card withBorder radius="md" p="sm" bg="#f8fafc">
+                <Card withBorder radius="md" p="sm">
                     <Group justify="space-between" align="center" wrap="wrap" gap="xs">
-                        <Group gap="xs" wrap="wrap">
+                        <Group gap="sm" wrap="wrap">
+                            <Checkbox
+                                size="sm"
+                                color="emerald"
+                                label={`Selecionar tudo (${filteredRecipes.length})`}
+                                checked={
+                                    filteredRecipes.length > 0 &&
+                                    filteredRecipes.every((r) => selectedRecipeIds.includes(r.id))
+                                }
+                                indeterminate={
+                                    selectedRecipeIds.length > 0 &&
+                                    !filteredRecipes.every((r) => selectedRecipeIds.includes(r.id))
+                                }
+                                onChange={(e) =>
+                                    setSelectedRecipeIds(
+                                        e.currentTarget.checked ? filteredRecipes.map((r) => r.id) : []
+                                    )
+                                }
+                            />
                             <Badge color="emerald" variant="light" size="md">
                                 {selectedRecipeIds.length} selecionada(s)
                             </Badge>
-                            <Button
-                                size="compact-xs"
-                                variant="subtle"
-                                onClick={() => setSelectedRecipeIds(filteredRecipes.map((r) => r.id))}
-                            >
-                                Selecionar todas ({filteredRecipes.length})
-                            </Button>
                             {selectedRecipeIds.length > 0 && (
                                 <Button
                                     size="compact-xs"
@@ -2055,11 +2129,12 @@ function Recipes() {
                             ]}
                         />
                         <ResponsiveSelect
-                            w={{ base: '100%', sm: 210 }}
+                            w={{ base: '100%', sm: 205 }}
                             modalTitle="Ordenar Receitas"
                             value={sortBy}
-                            onChange={(val) => setSortBy(val || 'name')}
+                            onChange={(val) => setSortBy(val || 'recent')}
                             data={[
+                                { value: 'recent', label: 'Mais recentes' },
                                 { value: 'best_sellers', label: 'Mais vendidas' },
                                 { value: 'name', label: 'Nome (A–Z)' },
                                 { value: 'price_desc', label: 'Maior preço' },
@@ -2068,6 +2143,31 @@ function Recipes() {
                                 { value: 'margin_asc', label: 'Menor margem' },
                                 { value: 'cost_desc', label: 'Maior custo' },
                                 { value: 'cost_asc', label: 'Menor custo' },
+                            ]}
+                        />
+                        <SegmentedControl
+                            size="sm"
+                            value={viewMode}
+                            onChange={handleViewModeChange}
+                            data={[
+                                {
+                                    value: 'cards',
+                                    label: (
+                                        <Group gap={5} wrap="nowrap">
+                                            <LayoutGrid size={14} />
+                                            <span>Cards</span>
+                                        </Group>
+                                    ),
+                                },
+                                {
+                                    value: 'list',
+                                    label: (
+                                        <Group gap={5} wrap="nowrap">
+                                            <List size={14} />
+                                            <span>Lista</span>
+                                        </Group>
+                                    ),
+                                },
                             ]}
                         />
                     </Group>
@@ -2209,6 +2309,192 @@ function Recipes() {
                         )}
                     </Stack>
                 </Card>
+            ) : viewMode === 'list' ? (
+                <Card withBorder radius="md" p="md">
+                    <Table.ScrollContainer minWidth={680}>
+                        <Table highlightOnHover verticalSpacing="sm">
+                            <Table.Thead>
+                                <Table.Tr>
+                                    {selectionMode && (
+                                        <Table.Th w={40}>
+                                            <Checkbox
+                                                size="xs"
+                                                aria-label="Selecionar todas"
+                                                checked={
+                                                    filteredRecipes.length > 0 &&
+                                                    filteredRecipes.every((r) => selectedRecipeIds.includes(r.id))
+                                                }
+                                                indeterminate={
+                                                    selectedRecipeIds.length > 0 &&
+                                                    !filteredRecipes.every((r) => selectedRecipeIds.includes(r.id))
+                                                }
+                                                onChange={(e) =>
+                                                    setSelectedRecipeIds(
+                                                        e.currentTarget.checked ? filteredRecipes.map((r) => r.id) : []
+                                                    )
+                                                }
+                                            />
+                                        </Table.Th>
+                                    )}
+                                    <Table.Th>Receita</Table.Th>
+                                    <Table.Th>Tipo / Vitrine</Table.Th>
+                                    <Table.Th>Custo Total</Table.Th>
+                                    <Table.Th>Preço Final</Table.Th>
+                                    <Table.Th>Margem</Table.Th>
+                                    <Table.Th style={{ textAlign: 'right' }}>Ações</Table.Th>
+                                </Table.Tr>
+                            </Table.Thead>
+                            <Table.Tbody>
+                                {filteredRecipes.map((recipe) => {
+                                    const sellPrice = recipe.finalPrice || recipe.suggestedPrice || recipe.cost || 0;
+                                    const unitCost = (recipe.cost || 0) / (recipe.yield && recipe.yield > 0 ? recipe.yield : 1);
+                                    const unitProfit = sellPrice - unitCost;
+                                    const margin = sellPrice > 0 ? Math.round((unitProfit / sellPrice) * 100) : 0;
+                                    const marginColor = margin >= 45 ? 'emerald.7' : margin >= 25 ? 'yellow.8' : 'red.6';
+                                    const thumbUrl =
+                                        recipe.images && recipe.images.length > 0
+                                            ? [...recipe.images].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))[0]?.url
+                                            : recipe.imageUrl;
+                                    return (
+                                        <Table.Tr
+                                            key={recipe.id}
+                                            style={{ cursor: 'pointer' }}
+                                            onClick={() => {
+                                                if (selectionMode) {
+                                                    toggleSelectRecipe(recipe.id);
+                                                    return;
+                                                }
+                                                openDetailsModal(recipe);
+                                            }}
+                                        >
+                                            {selectionMode && (
+                                                <Table.Td onClick={(e) => e.stopPropagation()}>
+                                                    <Checkbox
+                                                        size="xs"
+                                                        aria-label={`Selecionar ${recipe.name}`}
+                                                        checked={selectedRecipeIds.includes(recipe.id)}
+                                                        onChange={() => toggleSelectRecipe(recipe.id)}
+                                                    />
+                                                </Table.Td>
+                                            )}
+                                            <Table.Td>
+                                                <Group gap="sm" wrap="nowrap">
+                                                    {thumbUrl ? (
+                                                        <Image
+                                                            src={thumbUrl}
+                                                            alt={recipe.name}
+                                                            w={38}
+                                                            h={38}
+                                                            radius="md"
+                                                            fit="cover"
+                                                            style={{ flexShrink: 0 }}
+                                                        />
+                                                    ) : (
+                                                        <Center
+                                                            w={38}
+                                                            h={38}
+                                                            style={{
+                                                                borderRadius: 8,
+                                                                backgroundColor: recipe.isSubRecipe ? '#f5f3ff' : '#ecfdf5',
+                                                                color: recipe.isSubRecipe ? '#7c3aed' : '#059669',
+                                                                flexShrink: 0,
+                                                            }}
+                                                        >
+                                                            <ChefHat size={17} />
+                                                        </Center>
+                                                    )}
+                                                    <Box style={{ minWidth: 0, maxWidth: 260 }}>
+                                                        <Text fw={700} size="sm" truncate title={recipe.name}>
+                                                            {recipe.name}
+                                                        </Text>
+                                                        <Text size="xs" c="dimmed" truncate>
+                                                            #{recipe.id}{recipe.category && !recipe.isSubRecipe ? ` · ${recipe.category}` : ''}
+                                                        </Text>
+                                                    </Box>
+                                                </Group>
+                                            </Table.Td>
+                                            <Table.Td>
+                                                {recipe.isSubRecipe ? (
+                                                    <Badge color="violet" variant="light" size="sm">
+                                                        Sub-receita
+                                                    </Badge>
+                                                ) : (
+                                                    <Badge
+                                                        color={recipe.showInCatalog !== false ? 'emerald' : 'gray'}
+                                                        variant="light"
+                                                        size="sm"
+                                                    >
+                                                        {recipe.showInCatalog !== false ? 'Vitrine' : 'Oculta'}
+                                                    </Badge>
+                                                )}
+                                            </Table.Td>
+                                            <Table.Td>
+                                                <Text fw={600} size="sm">
+                                                    {formatCurrency(recipe.cost || 0)}
+                                                </Text>
+                                            </Table.Td>
+                                            <Table.Td>
+                                                {recipe.isSubRecipe ? (
+                                                    <Text size="xs" c="dimmed">—</Text>
+                                                ) : (
+                                                    <Text fw={800} size="sm" c="emerald.7">
+                                                        {formatCurrency(sellPrice)}
+                                                    </Text>
+                                                )}
+                                            </Table.Td>
+                                            <Table.Td>
+                                                {recipe.isSubRecipe ? (
+                                                    <Text size="xs" c="dimmed">—</Text>
+                                                ) : (
+                                                    <Text fw={700} size="sm" c={marginColor}>
+                                                        {margin}%
+                                                    </Text>
+                                                )}
+                                            </Table.Td>
+                                            <Table.Td onClick={(e) => e.stopPropagation()}>
+                                                <Group justify="flex-end" gap={4} wrap="nowrap">
+                                                    <Tooltip label="Duplicar receita">
+                                                        <ActionIcon
+                                                            variant="light"
+                                                            color="gray"
+                                                            size="md"
+                                                            aria-label="Duplicar receita"
+                                                            onClick={() => openDuplicateForm(recipe)}
+                                                        >
+                                                            <Copy size={15} />
+                                                        </ActionIcon>
+                                                    </Tooltip>
+                                                    <Tooltip label="Editar receita">
+                                                        <ActionIcon
+                                                            variant="light"
+                                                            color="blue"
+                                                            size="md"
+                                                            aria-label="Editar receita"
+                                                            onClick={() => openEditForm(recipe)}
+                                                        >
+                                                            <Pencil size={15} />
+                                                        </ActionIcon>
+                                                    </Tooltip>
+                                                    <Tooltip label="Excluir receita">
+                                                        <ActionIcon
+                                                            variant="light"
+                                                            color="red"
+                                                            size="md"
+                                                            aria-label="Excluir receita"
+                                                            onClick={() => setDeleteRecipeId(recipe.id)}
+                                                        >
+                                                            <Trash2 size={15} />
+                                                        </ActionIcon>
+                                                    </Tooltip>
+                                                </Group>
+                                            </Table.Td>
+                                        </Table.Tr>
+                                    );
+                                })}
+                            </Table.Tbody>
+                        </Table>
+                    </Table.ScrollContainer>
+                </Card>
             ) : (
                 <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="md">
                     {filteredRecipes.map((recipe) => {
@@ -2263,25 +2549,25 @@ function Recipes() {
                                         toggleSelectRecipe(recipe.id);
                                         return;
                                     }
-                                    setSelectedRecipe(recipe);
+                                    openDetailsModal(recipe);
                                 }}
                             >
                                 <Box>
                                     <CardImageCarousel
                                         images={recipeGallery}
                                         alt={recipe.name}
-                                        height={180}
+                                        height={recipeGallery.length > 0 ? 152 : 92}
                                         bgColor="#f1f5f9"
                                         fallbackIcon={
-                                            <Stack align="center" gap={4}>
-                                                <ChefHat size={34} color="#94a3b8" strokeWidth={1.4} />
-                                                <Text fz={11} c="#94a3b8" fw={600}>
+                                            <Group gap={6} c="#94a3b8">
+                                                <ChefHat size={24} strokeWidth={1.5} />
+                                                <Text fz={12} fw={600}>
                                                     Sem foto
                                                 </Text>
-                                            </Stack>
+                                            </Group>
                                         }
                                         topLeftSlot={
-                                            <Group gap={4} wrap="nowrap">
+                                            <Group gap={5} wrap="nowrap">
                                                 {selectionMode && (
                                                     <Box
                                                         onClick={(e: React.MouseEvent) => e.stopPropagation()}
@@ -2303,73 +2589,89 @@ function Recipes() {
                                                         />
                                                     </Box>
                                                 )}
-                                                <Tooltip
-                                                    label={
-                                                        recipe.showInCatalog !== false
-                                                            ? 'Clique para ocultar da vitrine'
-                                                            : 'Clique para exibir na vitrine'
-                                                    }
-                                                >
+                                                {recipe.isSubRecipe ? (
                                                     <Badge
-                                                        component="button"
-                                                        type="button"
-                                                        size="xs"
+                                                        size="sm"
                                                         radius="xl"
-                                                        leftSection={
-                                                            togglingVisibilityIds.includes(recipe.id) ? (
-                                                                <Loader size={10} color="white" />
-                                                            ) : recipe.showInCatalog !== false ? (
-                                                                <Eye size={10} />
-                                                            ) : (
-                                                                <EyeOff size={10} />
-                                                            )
-                                                        }
-                                                        aria-label={
-                                                            recipe.showInCatalog !== false
-                                                                ? `Ocultar ${recipe.name} da vitrine`
-                                                                : `Exibir ${recipe.name} na vitrine`
-                                                        }
-                                                        onClick={(e: React.MouseEvent) => {
-                                                            e.stopPropagation();
-                                                            handleToggleCatalogVisibility(recipe);
-                                                        }}
                                                         style={{
-                                                            border: 'none',
-                                                            cursor: togglingVisibilityIds.includes(recipe.id)
-                                                                ? 'wait'
-                                                                : 'pointer',
-                                                            backgroundColor:
-                                                                recipe.showInCatalog !== false
-                                                                    ? 'rgba(5, 150, 105, 0.92)'
-                                                                    : 'rgba(15, 23, 42, 0.74)',
+                                                            backgroundColor: 'rgba(124, 58, 237, 0.92)',
                                                             color: '#ffffff',
-                                                            backdropFilter: 'blur(4px)',
+                                                            fontWeight: 700,
                                                         }}
                                                     >
-                                                        {recipe.showInCatalog !== false ? 'Vitrine' : 'Oculta'}
+                                                        Sub-receita
                                                     </Badge>
-                                                </Tooltip>
-                                                {recipe.isFeatured && (
-                                                    <Badge
-                                                        size="xs"
-                                                        radius="xl"
-                                                        leftSection={<Star size={10} />}
-                                                        style={{
-                                                            backgroundColor: 'rgba(234, 179, 8, 0.94)',
-                                                            color: '#1c1917',
-                                                            fontWeight: 800,
-                                                        }}
-                                                    >
-                                                        Destaque
-                                                    </Badge>
+                                                ) : (
+                                                    <>
+                                                        <Tooltip
+                                                            label={
+                                                                recipe.showInCatalog !== false
+                                                                    ? 'Clique para ocultar da vitrine'
+                                                                    : 'Clique para exibir na vitrine'
+                                                            }
+                                                        >
+                                                            <Badge
+                                                                component="button"
+                                                                type="button"
+                                                                size="sm"
+                                                                radius="xl"
+                                                                leftSection={
+                                                                    togglingVisibilityIds.includes(recipe.id) ? (
+                                                                        <Loader size={11} color="white" />
+                                                                    ) : recipe.showInCatalog !== false ? (
+                                                                        <Eye size={11} />
+                                                                    ) : (
+                                                                        <EyeOff size={11} />
+                                                                    )
+                                                                }
+                                                                aria-label={
+                                                                    recipe.showInCatalog !== false
+                                                                        ? `Ocultar ${recipe.name} da vitrine`
+                                                                        : `Exibir ${recipe.name} na vitrine`
+                                                                }
+                                                                onClick={(e: React.MouseEvent) => {
+                                                                    e.stopPropagation();
+                                                                    handleToggleCatalogVisibility(recipe);
+                                                                }}
+                                                                style={{
+                                                                    border: 'none',
+                                                                    cursor: togglingVisibilityIds.includes(recipe.id)
+                                                                        ? 'wait'
+                                                                        : 'pointer',
+                                                                    backgroundColor:
+                                                                        recipe.showInCatalog !== false
+                                                                            ? 'rgba(5, 150, 105, 0.92)'
+                                                                            : 'rgba(15, 23, 42, 0.74)',
+                                                                    color: '#ffffff',
+                                                                    backdropFilter: 'blur(4px)',
+                                                                }}
+                                                            >
+                                                                {recipe.showInCatalog !== false ? 'Vitrine' : 'Oculta'}
+                                                            </Badge>
+                                                        </Tooltip>
+                                                        {recipe.isFeatured && (
+                                                            <Badge
+                                                                size="sm"
+                                                                radius="xl"
+                                                                leftSection={<Star size={11} />}
+                                                                style={{
+                                                                    backgroundColor: 'rgba(234, 179, 8, 0.94)',
+                                                                    color: '#1c1917',
+                                                                    fontWeight: 800,
+                                                                }}
+                                                            >
+                                                                Destaque
+                                                            </Badge>
+                                                        )}
+                                                    </>
                                                 )}
                                             </Group>
                                         }
                                         topRightSlot={
-                                            <Group gap={5} wrap="nowrap">
+                                            <Group gap={6} wrap="nowrap">
                                                 <Tooltip label="Duplicar receita">
                                                     <ActionIcon
-                                                        size="sm"
+                                                        size="md"
                                                         radius="xl"
                                                         variant="filled"
                                                         aria-label="Duplicar receita"
@@ -2378,17 +2680,17 @@ function Recipes() {
                                                             openDuplicateForm(recipe);
                                                         }}
                                                         style={{
-                                                            backgroundColor: 'rgba(255, 255, 255, 0.94)',
+                                                            backgroundColor: 'rgba(255, 255, 255, 0.95)',
                                                             color: '#334155',
                                                             boxShadow: '0 2px 8px rgba(0, 0, 0, 0.14)',
                                                         }}
                                                     >
-                                                        <Copy size={13} />
+                                                        <Copy size={14} />
                                                     </ActionIcon>
                                                 </Tooltip>
                                                 <Tooltip label="Editar receita">
                                                     <ActionIcon
-                                                        size="sm"
+                                                        size="md"
                                                         radius="xl"
                                                         variant="filled"
                                                         aria-label="Editar receita"
@@ -2397,17 +2699,17 @@ function Recipes() {
                                                             openEditForm(recipe);
                                                         }}
                                                         style={{
-                                                            backgroundColor: 'rgba(255, 255, 255, 0.94)',
+                                                            backgroundColor: 'rgba(255, 255, 255, 0.95)',
                                                             color: '#2563eb',
                                                             boxShadow: '0 2px 8px rgba(0, 0, 0, 0.14)',
                                                         }}
                                                     >
-                                                        <Pencil size={13} />
+                                                        <Pencil size={14} />
                                                     </ActionIcon>
                                                 </Tooltip>
                                                 <Tooltip label="Excluir receita">
                                                     <ActionIcon
-                                                        size="sm"
+                                                        size="md"
                                                         radius="xl"
                                                         variant="filled"
                                                         aria-label="Excluir receita"
@@ -2416,18 +2718,18 @@ function Recipes() {
                                                             setDeleteRecipeId(recipe.id);
                                                         }}
                                                         style={{
-                                                            backgroundColor: 'rgba(255, 255, 255, 0.94)',
+                                                            backgroundColor: 'rgba(255, 255, 255, 0.95)',
                                                             color: '#dc2626',
                                                             boxShadow: '0 2px 8px rgba(0, 0, 0, 0.14)',
                                                         }}
                                                     >
-                                                        <Trash2 size={13} />
+                                                        <Trash2 size={14} />
                                                     </ActionIcon>
                                                 </Tooltip>
                                             </Group>
                                         }
                                         bottomLeftSlot={
-                                            (recipe.totalSold || 0) > 0 ? (
+                                            !recipe.isSubRecipe && (recipe.totalSold || 0) > 0 ? (
                                                 <Badge
                                                     size="xs"
                                                     radius="xl"
@@ -2444,39 +2746,41 @@ function Recipes() {
                                         }
                                     />
 
-                                    <Stack gap={6} p="md" pb="xs">
-                                        {/* Category always visible without opening edit */}
+                                    <Stack gap={6} p="sm" pb={8}>
+                                        {/* Category & ID */}
                                         <Group justify="space-between" align="center" wrap="nowrap" gap={6}>
-                                            <Group gap={6} wrap="nowrap" style={{ minWidth: 0 }}>
-                                                {matchedCat?.imageUrl ? (
-                                                    <img
-                                                        src={matchedCat.imageUrl}
-                                                        alt={recipe.category || 'Categoria'}
-                                                        style={{ width: 16, height: 16, objectFit: 'contain', flexShrink: 0 }}
-                                                    />
-                                                ) : (
-                                                    <CatIconComp
-                                                        size={14}
-                                                        color={recipe.category ? catIconOpt.color : '#94a3b8'}
-                                                        style={{ flexShrink: 0 }}
-                                                    />
+                                            <Group gap={5} wrap="nowrap" style={{ minWidth: 0 }}>
+                                                {!recipe.isSubRecipe && (
+                                                    matchedCat?.imageUrl ? (
+                                                        <img
+                                                            src={matchedCat.imageUrl}
+                                                            alt={recipe.category || 'Categoria'}
+                                                            style={{ width: 15, height: 15, objectFit: 'contain', flexShrink: 0 }}
+                                                        />
+                                                    ) : (
+                                                        <CatIconComp
+                                                            size={13}
+                                                            color={recipe.category ? catIconOpt.color : '#94a3b8'}
+                                                            style={{ flexShrink: 0 }}
+                                                        />
+                                                    )
                                                 )}
                                                 <Text
                                                     fz={11}
                                                     fw={700}
-                                                    c={recipe.category ? '#475569' : 'dimmed'}
+                                                    c={recipe.isSubRecipe ? 'violet.7' : recipe.category ? '#475569' : 'dimmed'}
                                                     tt="uppercase"
                                                     truncate
                                                 >
-                                                    {recipe.category || 'Sem categoria'}
+                                                    {recipe.isSubRecipe ? 'Sub-receita base' : recipe.category || 'Sem categoria'}
                                                 </Text>
                                             </Group>
-                                            <Text fz={11} c="dimmed" style={{ flexShrink: 0 }}>
+                                            <Text fz={11} c="dimmed" fw={600} style={{ flexShrink: 0 }}>
                                                 #{recipe.id}
                                             </Text>
                                         </Group>
 
-                                        <Text fw={800} fz={16} lh={1.25} lineClamp={2} style={{ minHeight: 40 }}>
+                                        <Text fw={800} fz={15} lh={1.25} lineClamp={2}>
                                             {recipe.name}
                                         </Text>
 
@@ -2492,23 +2796,25 @@ function Recipes() {
                                             </Badge>
                                         )}
 
-                                        <Group justify="space-between" align="baseline" mt={2} wrap="nowrap">
+                                        <Group justify="space-between" align="center" mt={2} wrap="nowrap">
                                             <Box>
-                                                <Text fz={22} fw={900} c="emerald.7" lh={1.1}>
-                                                    {formatCurrency(sellPrice)}
+                                                <Text fz={20} fw={900} c={recipe.isSubRecipe ? 'violet.7' : 'emerald.7'} lh={1.1}>
+                                                    {formatCurrency(recipe.isSubRecipe ? (recipe.cost || 0) : sellPrice)}
                                                 </Text>
-                                                {(recipe.yield || 1) > 1 && (
+                                                {recipe.isSubRecipe ? (
+                                                    <Text fz={11} c="dimmed">Custo de produção</Text>
+                                                ) : (recipe.yield || 1) > 1 ? (
                                                     <Text fz={11} c="dimmed">
                                                         por unid. (rende {recipe.yield})
                                                     </Text>
-                                                )}
+                                                ) : null}
                                             </Box>
                                             {weightText && (
                                                 <Badge
-                                                    size="xs"
+                                                    size="sm"
                                                     variant="light"
                                                     color="gray"
-                                                    leftSection={<Weight size={10} />}
+                                                    leftSection={<Weight size={12} />}
                                                 >
                                                     {weightText}
                                                 </Badge>
@@ -2517,7 +2823,8 @@ function Recipes() {
                                     </Stack>
                                 </Box>
 
-                                <Box px="md" pb="md" pt="xs">
+                                {!recipe.isSubRecipe && (
+                                <Box px="sm" pb="sm" pt={4}>
                                     <Divider mb="xs" />
                                     <SimpleGrid cols={3} spacing={4}>
                                         <Box>
@@ -2546,6 +2853,7 @@ function Recipes() {
                                         </Box>
                                     </SimpleGrid>
                                 </Box>
+                                )}
                             </Card>
                         );
                     })}
@@ -2555,7 +2863,10 @@ function Recipes() {
             {/* Modal Profissional de Detalhes da Ficha Técnica */}
             <Modal
                 opened={!!selectedRecipe}
-                onClose={() => setSelectedRecipe(null)}
+                onClose={() => {
+                    setSelectedRecipe(null);
+                    setRecipeNavStack([]);
+                }}
                 centered
                 size="xl"
                 radius={20}
@@ -2593,18 +2904,26 @@ function Recipes() {
                             <Badge variant="outline" color="gray" radius="xl" size="sm">
                                 Ficha #{selectedRecipe.id}
                             </Badge>
-                            <Badge
-                                variant="light"
-                                color={selectedRecipe.showInCatalog !== false ? 'emerald' : 'gray'}
-                                radius="xl"
-                                size="sm"
-                            >
-                                {selectedRecipe.showInCatalog !== false ? 'Na vitrine' : 'Oculta'}
-                            </Badge>
-                            {selectedRecipe.isFeatured && (
-                                <Badge variant="light" color="yellow" radius="xl" size="sm" leftSection={<Star size={11} />}>
-                                    Destaque
+                            {selectedRecipe.isSubRecipe ? (
+                                <Badge variant="light" color="violet" radius="xl" size="sm">
+                                    Sub-receita base
                                 </Badge>
+                            ) : (
+                                <>
+                                    <Badge
+                                        variant="light"
+                                        color={selectedRecipe.showInCatalog !== false ? 'emerald' : 'gray'}
+                                        radius="xl"
+                                        size="sm"
+                                    >
+                                        {selectedRecipe.showInCatalog !== false ? 'Na vitrine' : 'Oculta'}
+                                    </Badge>
+                                    {selectedRecipe.isFeatured && (
+                                        <Badge variant="light" color="yellow" radius="xl" size="sm" leftSection={<Star size={11} />}>
+                                            Destaque
+                                        </Badge>
+                                    )}
+                                </>
                             )}
                             {(selectedRecipe.totalSold || 0) > 0 && (
                                 <Badge variant="light" color="orange" radius="xl" size="sm" leftSection={<Flame size={11} />}>
@@ -2637,8 +2956,24 @@ function Recipes() {
                     );
                     const weightText = formatRecipeWeight(selectedRecipe.finalWeight);
 
+                    const parentUsages = recipes.filter((r) =>
+                        (r.subRecipes || []).some((sr) => sr.subRecipeId === selectedRecipe.id)
+                    );
+
                     return (
                         <Stack gap="md">
+                            {recipeNavStack.length > 0 && (
+                                <Button
+                                    size="xs"
+                                    variant="light"
+                                    color="violet"
+                                    w="fit-content"
+                                    leftSection={<ArrowLeft size={14} />}
+                                    onClick={navigateBackRecipe}
+                                >
+                                    Voltar para {recipeNavStack[recipeNavStack.length - 1].name}
+                                </Button>
+                            )}
                             <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
                                 <Title order={3} fz={{ base: 20, sm: 24 }} fw={800}>
                                     {selectedRecipe.name}
@@ -2663,6 +2998,7 @@ function Recipes() {
                                 </Group>
                             </Group>
 
+                            {!selectedRecipe.isSubRecipe && (
                             <Box
                                 p="xs"
                                 px="sm"
@@ -2694,6 +3030,7 @@ function Recipes() {
                                     />
                                 </Group>
                             </Box>
+                            )}
 
                             {!settings.autoRecalculateRecipeCost && selectedRecipe.hasOutdatedIngredientCost && (
                                 <Alert color="yellow" icon={<AlertTriangle size={16} />} title="Preço de insumo atualizado">
@@ -2823,10 +3160,7 @@ function Recipes() {
                                                                                 variant="subtle"
                                                                                 color="gray"
                                                                                 aria-label="Abrir receita original"
-                                                                                onClick={() => {
-                                                                                    setExpandedSubRecipeIds([]);
-                                                                                    setSelectedRecipe(sourceSub);
-                                                                                }}
+                                                                                onClick={() => navigateToRecipe(sourceSub)}
                                                                             >
                                                                                 <ExternalLink size={12} />
                                                                             </ActionIcon>
@@ -2905,6 +3239,8 @@ function Recipes() {
                                 {/* Right Column: Financial KPIs & Pricing Breakdown */}
                                 <Stack gap="md">
                                     <SimpleGrid cols={2} spacing="xs">
+                                        {!selectedRecipe.isSubRecipe && (
+                                            <>
                                         <Card withBorder radius="md" p="sm" style={{ backgroundColor: '#ecfdf5', borderColor: '#a7f3d0' }}>
                                             <Text fz={11} fw={700} c="emerald.8">
                                                 PREÇO FINAL
@@ -2933,6 +3269,8 @@ function Recipes() {
                                                 Lucro: {formatCurrency(unitProfit)} / un.
                                             </Text>
                                         </Card>
+                                            </>
+                                        )}
 
                                         <Card withBorder radius="md" p="sm">
                                             <Text fz={11} fw={700} c="dimmed">
@@ -2941,7 +3279,7 @@ function Recipes() {
                                             <Text fz={18} fw={800} lh={1.25}>
                                                 {formatCurrency(selectedRecipe.cost || 0)}
                                             </Text>
-                                            {safeYield > 1 && (
+                                            {!selectedRecipe.isSubRecipe && safeYield > 1 && (
                                                 <Text fz={11} c="dimmed">
                                                     {formatCurrency(unitCost)} / unid.
                                                 </Text>
@@ -2950,20 +3288,60 @@ function Recipes() {
 
                                         <Card withBorder radius="md" p="sm">
                                             <Text fz={11} fw={700} c="dimmed">
-                                                PESO & RENDIMENTO
+                                                {selectedRecipe.isSubRecipe ? 'PESO APROXIMADO' : 'PESO & RENDIMENTO'}
                                             </Text>
+                                            {!selectedRecipe.isSubRecipe && (
                                             <Group gap={6} mt={2} wrap="nowrap">
                                                 <Package size={15} color="#64748b" />
                                                 <Text fz={15} fw={800}>
                                                     {safeYield} {safeYield === 1 ? 'unid.' : 'porções'}
                                                 </Text>
                                             </Group>
-                                            <Text fz={11} c="dimmed">
-                                                {weightText ? `Peso aprox.: ${weightText}` : 'Peso não informado'}
+                                            )}
+                                            <Text fz={selectedRecipe.isSubRecipe ? 18 : 11} fw={selectedRecipe.isSubRecipe ? 800 : 400} c={selectedRecipe.isSubRecipe ? undefined : 'dimmed'}>
+                                                {weightText ? (selectedRecipe.isSubRecipe ? weightText : `Peso aprox.: ${weightText}`) : 'Peso não informado'}
                                             </Text>
                                         </Card>
                                     </SimpleGrid>
 
+                                    {parentUsages.length > 0 && (
+                                        <Card withBorder radius="md" p="md" bg="#f5f3ff" style={{ borderColor: '#ddd6fe' }}>
+                                            <Group justify="space-between" mb="xs">
+                                                <Text fw={700} size="sm" c="violet.9">
+                                                    Usada nas receitas ({parentUsages.length})
+                                                </Text>
+                                            </Group>
+                                            <Stack gap={6}>
+                                                {parentUsages.map((parent) => {
+                                                    const link = parent.subRecipes?.find((sr) => sr.subRecipeId === selectedRecipe.id);
+                                                    return (
+                                                        <Paper
+                                                            key={parent.id}
+                                                            withBorder
+                                                            radius="sm"
+                                                            p="xs"
+                                                            style={{ cursor: 'pointer' }}
+                                                            onClick={() => navigateToRecipe(parent)}
+                                                        >
+                                                            <Group justify="space-between" wrap="nowrap">
+                                                                <Box style={{ minWidth: 0 }}>
+                                                                    <Text size="xs" fw={700} truncate>
+                                                                        {parent.name}
+                                                                    </Text>
+                                                                    <Text size="11px" c="dimmed">
+                                                                        Fator utilizado: {link ? `${link.factor}x` : '1x'}
+                                                                    </Text>
+                                                                </Box>
+                                                                <ExternalLink size={14} color="#7c3aed" />
+                                                            </Group>
+                                                        </Paper>
+                                                    );
+                                                })}
+                                            </Stack>
+                                        </Card>
+                                    )}
+
+                                    {!selectedRecipe.isSubRecipe && (
                                     <Card withBorder radius="md" p="md">
                                         <Text fw={700} size="sm" mb="xs">
                                             Parâmetros & Preços Sugeridos
@@ -3002,8 +3380,7 @@ function Recipes() {
                                             </Group>
                                         </Stack>
                                     </Card>
-
-                                    {/* Histórico de Reajustes */}
+                                    )}
                                     <Card withBorder radius="md" p="md" bg="#f8fafc">
                                         <Group justify="space-between" mb="xs">
                                             <Group gap={6}>

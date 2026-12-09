@@ -1,8 +1,10 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './contexts/AuthContext';
+import { UnsavedChangesProvider } from './contexts/UnsavedChangesContext';
 import { ProtectedRoute, PublicOnlyRoute } from './components/ProtectedRoute';
 import Layout from './components/Layout';
 import Dashboard from './pages/Dashboard';
+import CashFlow from './pages/CashFlow';
 import Products from './pages/Products';
 import Recipes from './pages/Recipes';
 import Orders from './pages/Orders';
@@ -21,6 +23,7 @@ function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
+        <UnsavedChangesProvider>
         <Routes>
           <Route path="/verify-email" element={<VerifyEmail />} />
           <Route path="/cardapio/:username" element={<PublicCatalog />} />
@@ -35,6 +38,7 @@ function App() {
           <Route element={<ProtectedRoute />}>
             <Route path="/" element={<Layout />}>
               <Route index element={<Dashboard />} />
+              <Route path="cash-flow" element={<CashFlow />} />
               <Route path="products" element={<Products />} />
               <Route path="recipes" element={<Recipes />} />
               <Route path="orders" element={<Orders />} />
@@ -47,6 +51,7 @@ function App() {
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </UnsavedChangesProvider>
       </AuthProvider>
     </BrowserRouter>
   );
