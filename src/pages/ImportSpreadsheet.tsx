@@ -48,11 +48,13 @@ import {
 import {
     api,
     type ConfirmSpreadsheetImportResult,
+    type CsvInspectResult,
     type SpreadsheetCell,
     type SpreadsheetInspectResult,
     type SpreadsheetProductsMapping,
     type SpreadsheetRecipesMapping,
 } from '../services/api';
+import { CsvReviewQueue } from '../components/CsvReviewQueue';
 import { ResponsiveSelect } from '../components/ResponsiveSelect';
 import { SpreadsheetGrid, type GridHighlightMeta } from '../components/SpreadsheetGrid';
 import { DECIMAL_SEPARATORS } from '../utils/format';
@@ -105,6 +107,7 @@ export default function ImportSpreadsheet() {
     const [inspecting, setInspecting] = useState(false);
     const [downloadingTemplate, setDownloadingTemplate] = useState(false);
     const [inspectResult, setInspectResult] = useState<SpreadsheetInspectResult | null>(null);
+    const [csvResult, setCsvResult] = useState<CsvInspectResult | null>(null);
     const [existingProductKeys, setExistingProductKeys] = useState<Set<string>>(new Set());
     const [existingRecipeKeys, setExistingRecipeKeys] = useState<Set<string>>(new Set());
 
@@ -207,10 +210,14 @@ export default function ImportSpreadsheet() {
         setSelectedFile(file);
         if (!file) return;
 
-        if (!file.name.toLowerCase().endsWith('.xlsx')) {
+        const lowerName = file.name.toLowerCase();
+        const isCsv = lowerName.endsWith('.csv');
+        const isXlsx = lowerName.endsWith('.xlsx');
+
+        if (!isCsv && !isXlsx) {
             notifications.show({
                 title: 'Formato inválido',
-                message: 'Selecione um arquivo no formato .xlsx.',
+                message: 'Selecione um arquivo no formato .xlsx ou .csv.',
                 color: 'red',
             });
             return;
@@ -226,6 +233,33 @@ export default function ImportSpreadsheet() {
 
         setInspecting(true);
         setImportSummary(null);
+
+        if (isCsv) {
+            setInspectResult(null);
+            try {
+                const csvRes = await api.inspectCsv(file);
+                if (!csvRes.isSuccess || !csvRes.data) {
+                    throw new Error(csvRes.message || 'Falha ao analisar o arquivo CSV.');
+                }
+                setCsvResult(csvRes.data);
+                notifications.show({
+                    title: 'CSV processado',
+                    message: `${csvRes.data.validCount} item(ns) pronto(s) e ${csvRes.data.pendingCount} com pendência.`,
+                    color: csvRes.data.pendingCount > 0 ? 'orange' : 'emerald',
+                });
+            } catch (err) {
+                notifications.show({
+                    title: 'Erro ao ler CSV',
+                    message: err instanceof Error ? err.message : 'Não foi possível ler o arquivo CSV.',
+                    color: 'red',
+                });
+            } finally {
+                setInspecting(false);
+            }
+            return;
+        }
+
+        setCsvResult(null);
         try {
             const [inspectRes, productsRes, recipesRes] = await Promise.all([
                 api.inspectSpreadsheet(file),
@@ -747,14 +781,14 @@ export default function ImportSpreadsheet() {
                             <Stack align="center" gap="sm">
                                 <FileSpreadsheet size={42} color="#059669" />
                                 <Text fw={700} size="md" ta="center">
-                                    Selecione sua planilha Excel (.xlsx)
+                                    Selecione sua planilha Excel (.xlsx) ou CSV (.csv)
                                 </Text>
                                 <Text size="xs" c="dimmed" ta="center" maw={480}>
                                     Seus dados são pré-visualizados e revisados por você antes de qualquer gravação no banco. Tamanho máximo: 10 MB.
                                 </Text>
                                 <FileInput
-                                    accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                                    placeholder="Escolher arquivo .xlsx..."
+                                    accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                                    placeholder="Escolher arquivo .xlsx ou .csv..."
                                     leftSection={<Upload size={15} />}
                                     value={selectedFile}
                                     onChange={handleFileSelected}
@@ -769,6 +803,21 @@ export default function ImportSpreadsheet() {
                                 )}
                             </Stack>
                         </Paper>
+
+                        {csvResult && (
+                            <CsvReviewQueue
+                                csvResult={csvResult}
+                                onReset={() => {
+                                    setCsvResult(null);
+                                    setSelectedFile(null);
+                                }}
+                                onConfirmed={(res) => {
+                                    setCsvResult(null);
+                                    setImportSummary(res);
+                                    setActiveStep(3);
+                                }}
+                            />
+                        )}
 
                         {inspectResult && (
                             <Card withBorder radius="md" p="md" bg="#ffffff">

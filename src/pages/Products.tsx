@@ -758,7 +758,6 @@ function Products() {
                         <SimpleGrid cols={{ base: 1, sm: 2 }}>
                             <NumberInput
                                 label="Qtd. Embalagem"
-                                description="Use g ou ml (ex.: 1 kg = 1000 g · 1 L = 1000 ml)"
                                 placeholder="Ex: 1000"
                                 min={1}
                                 max={1000000}
@@ -776,6 +775,7 @@ function Products() {
                                     data={UNIT_OPTIONS}
                                     value={form.unit}
                                     onChange={(val) => setForm({ ...form, unit: val || 'g' })}
+                                    comboboxProps={{ zIndex: 400 }}
                                 />
                             </Box>
                             <Box hiddenFrom="sm">
