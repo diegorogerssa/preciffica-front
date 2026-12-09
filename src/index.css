@@ -623,3 +623,54 @@ body {
     grid-template-columns: minmax(0, 1.35fr) minmax(360px, 0.9fr);
   }
 }
+
+/* =========================================================
+   Dark Mode Tokens & Component Surface Overrides
+   ========================================================= */
+[data-mantine-color-scheme="dark"] {
+  --bg-app: #0b1120;
+  --bg-surface: #111827;
+  --bg-dark: #020617;
+  --primary: #10b981;
+  --primary-hover: #059669;
+  --primary-light: rgba(16, 185, 129, 0.16);
+  --primary-text: #6ee7b7;
+  --text-main: #f1f5f9;
+  --text-muted: #94a3b8;
+  --border: #1e293b;
+  --danger-bg: rgba(220, 38, 38, 0.18);
+  --info-bg: rgba(37, 99, 235, 0.16);
+  --info-border: rgba(59, 130, 246, 0.35);
+  --info-text: #93c5fd;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+
+[data-mantine-color-scheme="dark"] .modal-scroll-list {
+  background-color: #0f172a;
+}
+
+[data-mantine-color-scheme="dark"] .nav-link:hover {
+  background-color: #1e293b;
+  color: #f8fafc;
+}
+
+[data-mantine-color-scheme="dark"] .nav-link.active {
+  background-color: rgba(16, 185, 129, 0.18);
+  color: #6ee7b7;
+}
+
+[data-mantine-color-scheme="dark"] .mobile-bottom-nav {
+  background-color: rgba(17, 24, 39, 0.96);
+}
+
+[data-mantine-color-scheme="dark"] .ml-card {
+  background-color: #111827 !important;
+  border-color: #1e293b !important;
+}
+
+[data-mantine-color-scheme="dark"] .mantine-Card-root[style*="background-color: rgb(255, 255, 255)"],
+[data-mantine-color-scheme="dark"] .mantine-Card-root[style*="background-color: rgb(248, 250, 252)"],
+[data-mantine-color-scheme="dark"] .mantine-Paper-root[style*="background-color: rgb(255, 255, 255)"] {
+  background-color: #111827 !important;
+}

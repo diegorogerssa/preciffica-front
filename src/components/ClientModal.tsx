@@ -1,7 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Modal, TextInput, Button, Group, Stack } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { api, type Client } from '../services/api';
+import { ConfirmModal } from './ConfirmModal';
+import { useRegisterUnsavedChanges } from '../contexts/unsavedChangesDef';
 
 interface ClientModalProps {
     opened: boolean;
@@ -20,12 +22,39 @@ function formatPhoneBR(raw: string): string {
 
 export function ClientModal({ opened, onClose, client, onSaved }: ClientModalProps) {
     const [saving, setSaving] = useState(false);
+    const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
     const [form, setForm] = useState({
         name: '',
         email: '',
         phone: '',
         location: '',
     });
+
+    const isDirty = useMemo(() => {
+        if (!opened) return false;
+        const init = {
+            name: client?.name || '',
+            email: client?.email || '',
+            phone: client?.phone || '',
+            location: client?.location || '',
+        };
+        return (
+            form.name !== init.name ||
+            form.email !== init.email ||
+            form.phone !== init.phone ||
+            form.location !== init.location
+        );
+    }, [opened, client, form]);
+
+    useRegisterUnsavedChanges('client-modal', isDirty);
+
+    const handleRequestClose = () => {
+        if (isDirty) {
+            setConfirmDiscardOpen(true);
+            return;
+        }
+        onClose();
+    };
 
     useEffect(() => {
         if (client) {
@@ -78,9 +107,10 @@ export function ClientModal({ opened, onClose, client, onSaved }: ClientModalPro
     };
 
     return (
+        <>
         <Modal
             opened={opened}
-            onClose={onClose}
+            onClose={handleRequestClose}
             title={client ? 'Editar Cliente' : 'Novo Cliente'}
             centered
             closeOnClickOutside={false}
@@ -117,7 +147,7 @@ export function ClientModal({ opened, onClose, client, onSaved }: ClientModalPro
                         onChange={(e) => setForm({ ...form, location: e.currentTarget.value })}
                     />
                     <Group justify="flex-end" mt="md">
-                        <Button variant="default" onClick={onClose} disabled={saving}>
+                        <Button variant="default" onClick={handleRequestClose} disabled={saving}>
                             Cancelar
                         </Button>
                         <Button type="submit" loading={saving}>
@@ -127,5 +157,17 @@ export function ClientModal({ opened, onClose, client, onSaved }: ClientModalPro
                 </Stack>
             </form>
         </Modal>
+        <ConfirmModal
+            opened={confirmDiscardOpen}
+            onClose={() => setConfirmDiscardOpen(false)}
+            onConfirm={() => {
+                setConfirmDiscardOpen(false);
+                onClose();
+            }}
+            title="Descartar alterações?"
+            message="Você tem alterações não salvas neste cliente. Se fechar agora, os dados preenchidos serão perdidos."
+            confirmLabel="Descartar"
+        />
+        </>
     );
 }

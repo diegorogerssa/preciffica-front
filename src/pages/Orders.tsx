@@ -15,6 +15,7 @@ import { ConfirmModal } from '../components/ConfirmModal';
 import { formatCurrency, toNumeric, DECIMAL_SEPARATORS, handleDecimalPaste } from '../utils/format';
 import { ORDER_STATUS_OPTIONS, getOrderStatusMeta } from '../utils/orderStatus';
 import { PrintOrdersModal } from '../components/PrintOrdersModal';
+import { useRegisterUnsavedChanges } from '../contexts/unsavedChangesDef';
 
 interface CartItem {
     recipe: Recipe;
@@ -36,6 +37,7 @@ function Orders() {
 
     // PDV state (create or edit)
     const [isFormOpen, setIsFormOpen] = useState(false);
+    const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
     const [editingOrderId, setEditingOrderId] = useState<number | null>(null);
     const [selectedRecipeId, setSelectedRecipeId] = useState<string | null>(null);
     const [qty, setQty] = useState<number | string>(1);
@@ -46,6 +48,25 @@ function Orders() {
     const [orderStatus, setOrderStatus] = useState('Pending');
     const [orderDate, setOrderDate] = useState(new Date().toISOString().split('T')[0]);
     const [submitting, setSubmitting] = useState(false);
+
+    const isOrderDirty = useMemo(() => {
+        if (!isFormOpen) return false;
+        if (!editingOrderId) {
+            return cart.length > 0 || selectedClientId !== null || deliveryFee !== '';
+        }
+        return true;
+    }, [isFormOpen, editingOrderId, cart.length, selectedClientId, deliveryFee]);
+
+    useRegisterUnsavedChanges('orders-form', isOrderDirty);
+
+    const handleRequestCloseOrderForm = () => {
+        if (isOrderDirty) {
+            setConfirmDiscardOpen(true);
+            return;
+        }
+        setIsFormOpen(false);
+        resetForm();
+    };
 
     // Detail, delete, status modal, print selection & quick client modal
     const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
@@ -345,10 +366,7 @@ function Orders() {
                     <Button
                         variant="default"
                         leftSection={<X size={16} />}
-                        onClick={() => {
-                            setIsFormOpen(false);
-                            resetForm();
-                        }}
+                        onClick={handleRequestCloseOrderForm}
                     >
                         Cancelar
                     </Button>
@@ -650,6 +668,18 @@ function Orders() {
                             setSelectedClientId(String(created.id));
                         }
                     }}
+                />
+                <ConfirmModal
+                    opened={confirmDiscardOpen}
+                    onClose={() => setConfirmDiscardOpen(false)}
+                    onConfirm={() => {
+                        setConfirmDiscardOpen(false);
+                        setIsFormOpen(false);
+                        resetForm();
+                    }}
+                    title="Descartar alterações?"
+                    message="Você tem alterações não salvas neste pedido. Se sair agora, os dados preenchidos serão perdidos."
+                    confirmLabel="Descartar"
                 />
             </Stack>
         );
