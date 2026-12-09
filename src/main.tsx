@@ -1,6 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { MantineProvider, Modal, Drawer, createTheme } from '@mantine/core'
+import { MantineProvider, Modal, Drawer, createTheme, localStorageColorSchemeManager } from '@mantine/core'
 import { Notifications } from '@mantine/notifications'
 import { datadogRum } from '@datadog/browser-rum'
 import '@mantine/core/styles.css'
@@ -55,9 +55,13 @@ if (import.meta.env.VITE_DD_APPLICATION_ID && import.meta.env.VITE_DD_CLIENT_TOK
   })
 }
 
+const colorSchemeManager = localStorageColorSchemeManager({
+  key: 'preciffica_color_scheme',
+})
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <MantineProvider theme={theme}>
+    <MantineProvider theme={theme} defaultColorScheme="light" colorSchemeManager={colorSchemeManager}>
       <Notifications position="top-right" />
       <App />
     </MantineProvider>

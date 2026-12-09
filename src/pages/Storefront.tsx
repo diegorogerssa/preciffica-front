@@ -58,6 +58,7 @@ import {
     Wand2,
     X,
 } from 'lucide-react';
+import { useRegisterUnsavedChanges } from '../contexts/unsavedChangesDef';
 import {
     api,
     type Recipe,
@@ -237,6 +238,38 @@ function Storefront() {
     const [fieldRequired, setFieldRequired] = useState(false);
     const [fieldOptions, setFieldOptions] = useState<string[]>([]);
     const [newOptionText, setNewOptionText] = useState('');
+
+    const isStoreDirty = useMemo(() => {
+        if (!user) return false;
+        return (
+            catalogEnabled !== (user.catalogEnabled ?? false) ||
+            storeName !== (user.storeName || '') ||
+            storeBio !== (user.storeBio || '') ||
+            storeWhatsApp !== (user.storeWhatsApp || '') ||
+            storeTheme !== (user.storeTheme || 'sweet-gold') ||
+            storeAnnouncementBar !== (user.storeAnnouncementBar || '') ||
+            storeBannerTitle !== (user.storeBannerTitle || '') ||
+            storeBannerSubtitle !== (user.storeBannerSubtitle || '') ||
+            storePromoTitle !== (user.storePromoTitle || '') ||
+            storePromoSubtitle !== (user.storePromoSubtitle || '') ||
+            storeWhatsAppGreeting !== (user.storeWhatsAppGreeting || '')
+        );
+    }, [
+        user,
+        catalogEnabled,
+        storeName,
+        storeBio,
+        storeWhatsApp,
+        storeTheme,
+        storeAnnouncementBar,
+        storeBannerTitle,
+        storeBannerSubtitle,
+        storePromoTitle,
+        storePromoSubtitle,
+        storeWhatsAppGreeting,
+    ]);
+
+    useRegisterUnsavedChanges('storefront-settings', isStoreDirty);
 
     useEffect(() => {
         if (user) {

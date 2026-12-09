@@ -1,17 +1,19 @@
 import { useState, useEffect, useMemo } from 'react';
 import {
-    Button, TextInput, NumberInput, Select, Table, Modal, Drawer, Checkbox,
+    Button, TextInput, NumberInput, Select, Table, Modal, Drawer, Checkbox, SegmentedControl,
     Badge, Group, Stack, Card, Text, Title, ActionIcon, Box, Loader, Alert, SimpleGrid, Divider
 } from '@mantine/core';
 import {
     Plus, Search, Package, Store, Eye, Pencil, Trash2, TrendingUp,
-    History, AlertTriangle, RefreshCw, Check, ChevronDown, CheckSquare, X
+    History, AlertTriangle, RefreshCw, Check, ChevronDown, CheckSquare, X,
+    LayoutGrid, List
 } from 'lucide-react';
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip } from 'recharts';
 import { api, type Product, type PriceHistoryItem } from '../services/api';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { notifications } from '@mantine/notifications';
 import { formatCurrency, toNumeric, DECIMAL_SEPARATORS, handleDecimalPaste } from '../utils/format';
+import { useRegisterUnsavedChanges } from '../contexts/unsavedChangesDef';
 
 const UNIT_OPTIONS = [
     { value: 'g', label: 'Gramas (g)' },
@@ -24,10 +26,29 @@ function Products() {
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [search, setSearch] = useState('');
-    const [sortBy, setSortBy] = useState<string>('name');
+    const [sortBy, setSortBy] = useState<string>('recent');
+    const [viewMode, setViewMode] = useState<'list' | 'cards'>(() => {
+        try {
+            const saved = localStorage.getItem('preciffica_products_view_mode');
+            return saved === 'cards' ? 'cards' : 'list';
+        } catch {
+            return 'list';
+        }
+    });
+
+    const handleViewModeChange = (val: string) => {
+        const next = val === 'cards' ? 'cards' : 'list';
+        setViewMode(next);
+        try {
+            localStorage.setItem('preciffica_products_view_mode', next);
+        } catch {
+            // ignore
+        }
+    };
 
     // Modal Adicionar / Editar
     const [modalOpened, setModalOpened] = useState(false);
+    const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
     const [unitModalOpened, setUnitModalOpened] = useState(false);
     const [editingProduct, setEditingProduct] = useState<Product | null>(null);
     const [saving, setSaving] = useState(false);
@@ -46,6 +67,38 @@ function Products() {
         supplier: '',
         price: '',
     });
+
+    const isFormDirty = useMemo(() => {
+        if (!modalOpened) return false;
+        if (!editingProduct) {
+            return (
+                form.name !== '' ||
+                form.packageQuantity !== '' ||
+                form.unit !== 'g' ||
+                form.unitWeightGrams !== '' ||
+                form.supplier !== '' ||
+                form.price !== ''
+            );
+        }
+        return (
+            form.name !== (editingProduct.name || '') ||
+            String(form.packageQuantity) !== String(editingProduct.packageQuantity ?? '') ||
+            form.unit !== (editingProduct.unit || 'g') ||
+            String(form.unitWeightGrams) !== String(editingProduct.unitWeightGrams ?? '') ||
+            form.supplier !== (editingProduct.supplier || '') ||
+            String(form.price) !== String(editingProduct.price ?? '')
+        );
+    }, [modalOpened, editingProduct, form]);
+
+    useRegisterUnsavedChanges('products-modal', isFormDirty);
+
+    const handleRequestCloseModal = () => {
+        if (isFormDirty) {
+            setConfirmDiscardOpen(true);
+            return;
+        }
+        setModalOpened(false);
+    };
 
     // Drawer Detalhes
     const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
@@ -345,6 +398,7 @@ function Products() {
         );
 
         return [...list].sort((a, b) => {
+            if (sortBy === 'recent') return b.id - a.id;
             if (sortBy === 'price_desc') return b.price - a.price;
             if (sortBy === 'price_asc') return a.price - b.price;
             if (sortBy === 'supplier') return (a.supplier || '').localeCompare(b.supplier || '', 'pt-BR');
@@ -421,19 +475,30 @@ function Products() {
             </Group>
 
             {selectionMode && (
-                <Card withBorder radius="md" p="sm" bg="#f8fafc">
+                <Card withBorder radius="md" p="sm">
                     <Group justify="space-between" align="center" wrap="wrap" gap="xs">
-                        <Group gap="xs" wrap="wrap">
+                        <Group gap="sm" wrap="wrap">
+                            <Checkbox
+                                size="sm"
+                                color="emerald"
+                                label={`Selecionar tudo (${filteredProducts.length})`}
+                                checked={
+                                    filteredProducts.length > 0 &&
+                                    filteredProducts.every((p) => selectedProductIds.includes(p.id))
+                                }
+                                indeterminate={
+                                    selectedProductIds.length > 0 &&
+                                    !filteredProducts.every((p) => selectedProductIds.includes(p.id))
+                                }
+                                onChange={(e) =>
+                                    setSelectedProductIds(
+                                        e.currentTarget.checked ? filteredProducts.map((p) => p.id) : []
+                                    )
+                                }
+                            />
                             <Badge color="emerald" variant="light" size="md">
                                 {selectedProductIds.length} selecionado(s)
                             </Badge>
-                            <Button
-                                size="compact-xs"
-                                variant="subtle"
-                                onClick={() => setSelectedProductIds(filteredProducts.map((p) => p.id))}
-                            >
-                                Selecionar todos ({filteredProducts.length})
-                            </Button>
                             {selectedProductIds.length > 0 && (
                                 <Button
                                     size="compact-xs"
@@ -469,14 +534,40 @@ function Products() {
                         style={{ flex: 1, minWidth: 180 }}
                     />
                     <Select
-                        w={{ base: '100%', sm: 190 }}
+                        w={{ base: '100%', sm: 200 }}
                         value={sortBy}
-                        onChange={(val) => setSortBy(val || 'name')}
+                        onChange={(val) => setSortBy(val || 'recent')}
                         data={[
+                            { value: 'recent', label: 'Mais recentes' },
                             { value: 'name', label: 'Ordenar: Nome (A-Z)' },
                             { value: 'price_desc', label: 'Maior Preço' },
                             { value: 'price_asc', label: 'Menor Preço' },
                             { value: 'supplier', label: 'Fornecedor' },
+                        ]}
+                    />
+                    <SegmentedControl
+                        size="sm"
+                        value={viewMode}
+                        onChange={handleViewModeChange}
+                        data={[
+                            {
+                                value: 'list',
+                                label: (
+                                    <Group gap={5} wrap="nowrap">
+                                        <List size={14} />
+                                        <span>Lista</span>
+                                    </Group>
+                                ),
+                            },
+                            {
+                                value: 'cards',
+                                label: (
+                                    <Group gap={5} wrap="nowrap">
+                                        <LayoutGrid size={14} />
+                                        <span>Cards</span>
+                                    </Group>
+                                ),
+                            },
                         ]}
                     />
                 </Group>
@@ -494,8 +585,9 @@ function Products() {
                     </Text>
                 ) : (
                     <>
-                        {/* Desktop Table */}
-                        <Box visibleFrom="sm">
+                        {/* Lista / Tabela */}
+                        {viewMode === 'list' ? (
+                        <Box>
                             <Table.ScrollContainer minWidth={640}>
                                 <Table highlightOnHover verticalSpacing="sm">
                                     <Table.Thead>
@@ -631,9 +723,9 @@ function Products() {
                                 </Table>
                             </Table.ScrollContainer>
                         </Box>
-
-                        {/* Mobile Cards (zero horizontal scroll) */}
-                        <Stack hiddenFrom="sm" gap="sm">
+                        ) : (
+                        /* Cards (Desktop e Mobile) */
+                        <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="sm">
                             {filteredProducts.map((product) => {
                                 const unit = product.unit || 'g';
                                 const unitPrice = product.packageQuantity > 0
@@ -731,7 +823,8 @@ function Products() {
                                     </Card>
                                 );
                             })}
-                        </Stack>
+                        </SimpleGrid>
+                        )}
                     </>
                 )}
             </Card>
@@ -739,7 +832,7 @@ function Products() {
             {/* Modal Adicionar / Editar Ingrediente */}
             <Modal
                 opened={modalOpened}
-                onClose={() => setModalOpened(false)}
+                onClose={handleRequestCloseModal}
                 title={editingProduct ? 'Editar Ingrediente' : 'Novo Ingrediente'}
                 centered
                 closeOnClickOutside={false}
@@ -834,7 +927,7 @@ function Products() {
                             onChange={(val) => setForm({ ...form, price: val })}
                         />
                         <Group justify="flex-end" mt="md">
-                            <Button variant="default" onClick={() => setModalOpened(false)} disabled={saving}>
+                            <Button variant="default" onClick={handleRequestCloseModal} disabled={saving}>
                                 Cancelar
                             </Button>
                             <Button type="submit" loading={saving}>
@@ -844,6 +937,18 @@ function Products() {
                     </Stack>
                 </form>
             </Modal>
+
+            <ConfirmModal
+                opened={confirmDiscardOpen}
+                onClose={() => setConfirmDiscardOpen(false)}
+                onConfirm={() => {
+                    setConfirmDiscardOpen(false);
+                    setModalOpened(false);
+                }}
+                title="Descartar alterações?"
+                message="Você tem alterações não salvas neste ingrediente. Se fechar agora, os dados preenchidos serão perdidos."
+                confirmLabel="Descartar"
+            />
 
             {/* Modal Selecionar Unidade (Mobile) */}
             <Modal

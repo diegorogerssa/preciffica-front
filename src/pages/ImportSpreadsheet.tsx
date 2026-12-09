@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useRegisterUnsavedChanges } from '../contexts/unsavedChangesDef';
 import { useMediaQuery } from '@mantine/hooks';
 import {
     ActionIcon,
@@ -166,6 +167,8 @@ export default function ImportSpreadsheet() {
     const [salaryProfitPct, setSalaryProfitPct] = useState<number>(90);
     const [confirming, setConfirming] = useState(false);
     const [importSummary, setImportSummary] = useState<ConfirmSpreadsheetImportResult | null>(null);
+
+    useRegisterUnsavedChanges('import-spreadsheet', activeStep > 0 && !importSummary);
 
     const sheetOptions = useMemo(
         () => (inspectResult?.sheets || []).map((s) => ({ value: s.name, label: s.name })),

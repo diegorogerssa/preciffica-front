@@ -20,6 +20,7 @@ import { notifications } from '@mantine/notifications';
 import { AlertTriangle, Check, CheckCircle2, Trash2 } from 'lucide-react';
 import {
     api,
+    type BulkImportCashFlowItem,
     type ConfirmSpreadsheetImportResult,
     type CsvCashFlowReviewItem,
     type CsvInspectResult,
@@ -214,10 +215,46 @@ export function CsvReviewQueue({ csvResult, onReset, onConfirmed }: CsvReviewQue
                 recipes: preparedRecipes,
             });
 
+            const preparedCashFlow: BulkImportCashFlowItem[] = [];
+            for (const c of cashFlow) {
+                if (c.ignored || !c.date || !c.description?.trim()) continue;
+                const desc = c.description.trim();
+                const cat = c.month?.trim() || null;
+                if ((c.income || 0) > 0) {
+                    preparedCashFlow.push({
+                        date: c.date,
+                        description: desc,
+                        type: 'Entrada',
+                        amount: c.income!,
+                        category: cat,
+                    });
+                }
+                if ((c.expense || 0) > 0) {
+                    preparedCashFlow.push({
+                        date: c.date,
+                        description: desc,
+                        type: 'Saida',
+                        amount: c.expense!,
+                        category: cat,
+                    });
+                }
+            }
+
+            let importedCashCount = 0;
+            if (preparedCashFlow.length > 0) {
+                const cfRes = await api.bulkImportCashFlow(preparedCashFlow);
+                if (cfRes.isSuccess && cfRes.data) {
+                    importedCashCount = cfRes.data.importedCount;
+                }
+            }
+
             if (res.isSuccess && res.data) {
                 notifications.show({
                     title: 'Importação CSV concluída',
-                    message: res.message || 'Dados revisados importados com sucesso!',
+                    message:
+                        importedCashCount > 0
+                            ? `${res.message || 'Dados revisados importados!'} (${importedCashCount} lançamento(s) no fluxo de caixa)`
+                            : res.message || 'Dados revisados importados com sucesso!',
                     color: 'emerald',
                 });
                 onConfirmed(res.data);

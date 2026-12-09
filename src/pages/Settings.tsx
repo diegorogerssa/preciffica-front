@@ -2,17 +2,19 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
     Card, NumberInput, Button, Group, Stack, Text, Title, Box, SimpleGrid,
-    Alert, Badge, Loader
+    Alert, Badge, Loader, SegmentedControl, useMantineColorScheme
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import {
-    Save, TrendingUp, AlertTriangle, RefreshCw, Sliders, Store, ArrowRight, FileSpreadsheet, Download, HelpCircle
+    Save, TrendingUp, AlertTriangle, RefreshCw, Sliders, Store, ArrowRight, FileSpreadsheet, Download, HelpCircle, Sun, Moon
 } from 'lucide-react';
 import { api } from '../services/api';
 import { startOnboardingTour } from '../utils/onboardingTour';
 import { toNumeric, DECIMAL_SEPARATORS, handleDecimalPaste } from '../utils/format';
+import { useRegisterUnsavedChanges } from '../contexts/unsavedChangesDef';
 
 function Settings() {
+    const { colorScheme, setColorScheme } = useMantineColorScheme();
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
@@ -89,6 +91,8 @@ function Settings() {
         defaultPlatformFeeNum !== initialSettings.defaultPlatformFeePercentage ||
         companyNum !== initialSettings.companyProfitPercentage ||
         salaryNum !== initialSettings.salaryProfitPercentage;
+
+    useRegisterUnsavedChanges('settings', isDirty);
 
     const handleSave = async () => {
         if (!isSplitValid) {
@@ -388,6 +392,48 @@ function Settings() {
                     >
                         Ir para Vitrine
                     </Button>
+                </Group>
+            </Card>
+
+            {/* BLOCO 2.5: Aparência / Tema */}
+            <Card withBorder radius="md" p="md">
+                <Group justify="space-between" align="center" wrap="wrap" gap="sm">
+                    <Group gap="xs" wrap="nowrap">
+                        {colorScheme === 'dark' ? (
+                            <Moon size={18} color="#34d399" />
+                        ) : (
+                            <Sun size={18} color="#059669" />
+                        )}
+                        <Box>
+                            <Text fw={700} size="sm">Aparência</Text>
+                            <Text size="xs" c="dimmed">Escolha entre o tema claro ou escuro.</Text>
+                        </Box>
+                    </Group>
+                    <SegmentedControl
+                        size="sm"
+                        value={colorScheme === 'dark' ? 'dark' : 'light'}
+                        onChange={(val) => setColorScheme(val === 'dark' ? 'dark' : 'light')}
+                        data={[
+                            {
+                                value: 'light',
+                                label: (
+                                    <Group gap={5} wrap="nowrap">
+                                        <Sun size={14} />
+                                        <span>Claro</span>
+                                    </Group>
+                                ),
+                            },
+                            {
+                                value: 'dark',
+                                label: (
+                                    <Group gap={5} wrap="nowrap">
+                                        <Moon size={14} />
+                                        <span>Escuro</span>
+                                    </Group>
+                                ),
+                            },
+                        ]}
+                    />
                 </Group>
             </Card>
 

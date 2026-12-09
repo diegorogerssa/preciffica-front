@@ -1,20 +1,23 @@
 import { useEffect, useState } from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
-import { ActionIcon, Alert, Box, Button, Divider, Group, Text, Tooltip } from '@mantine/core';
+import { ActionIcon, Alert, Box, Button, Divider, Group, Text, Tooltip, useMantineColorScheme } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import {
-    LayoutDashboard, Package, ChefHat, ShoppingCart, Users, Settings, LogOut, Mail, Store, HelpCircle
+    LayoutDashboard, Package, ChefHat, ShoppingCart, Users, Settings, LogOut, Mail, Store, HelpCircle, Wallet, Sun, Moon
 } from 'lucide-react';
 import { InstallAppButton, IosInstallBanner } from './InstallAppPrompt';
 import { OnboardingTour } from './OnboardingTour';
 import { startOnboardingTour } from '../utils/onboardingTour';
 import { useAuth } from '../contexts/authContextDef';
+import { useUnsavedChanges } from '../contexts/unsavedChangesDef';
 import { api } from '../services/api';
 
 function Layout() {
     const location = useLocation();
     const navigate = useNavigate();
     const { user, logout } = useAuth();
+    const { confirmNavigation } = useUnsavedChanges();
+    const { colorScheme, toggleColorScheme } = useMantineColorScheme();
     const [resendingEmail, setResendingEmail] = useState(false);
     const [resendCooldown, setResendCooldown] = useState(0);
 
@@ -57,14 +60,23 @@ function Layout() {
 
     const isActive = (path: string) => location.pathname === path;
 
+    const handleNavClick = (e: React.MouseEvent, path: string) => {
+        if (location.pathname === path) return;
+        e.preventDefault();
+        confirmNavigation(() => navigate(path));
+    };
+
     const handleLogout = async () => {
-        await logout();
-        navigate('/login', { replace: true });
+        confirmNavigation(async () => {
+            await logout();
+            navigate('/login', { replace: true });
+        });
     };
 
     const navItems = [
         { path: '/', icon: LayoutDashboard, label: 'Dashboard', shortLabel: 'Início', tourId: 'nav-dashboard' },
         { path: '/orders', icon: ShoppingCart, label: 'Pedidos', shortLabel: 'Pedidos', tourId: 'nav-orders' },
+        { path: '/cash-flow', icon: Wallet, label: 'Fluxo de Caixa', shortLabel: 'Caixa', tourId: 'nav-cash-flow' },
         { path: '/recipes', icon: ChefHat, label: 'Receitas', shortLabel: 'Receitas', tourId: 'nav-recipes' },
         { path: '/products', icon: Package, label: 'Ingredientes', shortLabel: 'Insumos', tourId: 'nav-products' },
         { path: '/clients', icon: Users, label: 'Clientes', shortLabel: 'Clientes', tourId: 'nav-clients' },
@@ -75,12 +87,23 @@ function Layout() {
         <div className="app-shell">
             {/* Mobile top bar */}
             <header className="mobile-header">
-                <Link to="/" className="sidebar-brand sidebar-brand-link">
+                <Link to="/" onClick={(e) => handleNavClick(e, '/')} className="sidebar-brand sidebar-brand-link">
                     <ChefHat size={22} />
                     <span className="sidebar-title">Preciffica</span>
                 </Link>
                 <div className="mobile-header-actions">
                     <InstallAppButton compact />
+                    <Tooltip label={colorScheme === 'dark' ? 'Tema claro' : 'Tema escuro'}>
+                        <ActionIcon
+                            variant="subtle"
+                            color="gray"
+                            size="lg"
+                            aria-label="Alternar tema"
+                            onClick={() => toggleColorScheme()}
+                        >
+                            {colorScheme === 'dark' ? <Sun size={19} /> : <Moon size={19} />}
+                        </ActionIcon>
+                    </Tooltip>
                     <Tooltip label="Guia do sistema">
                         <ActionIcon
                             variant="subtle"
@@ -96,6 +119,7 @@ function Layout() {
                     <ActionIcon
                         component={Link}
                         to="/settings"
+                        onClick={(e: React.MouseEvent) => handleNavClick(e, '/settings')}
                         data-tour="nav-settings"
                         variant={isActive('/settings') ? 'light' : 'subtle'}
                         color={isActive('/settings') ? 'emerald' : 'gray'}
@@ -121,7 +145,7 @@ function Layout() {
             {/* Desktop sidebar */}
             <aside className="sidebar">
                 <div className="sidebar-header">
-                    <Link to="/" className="sidebar-brand sidebar-brand-link">
+                    <Link to="/" onClick={(e) => handleNavClick(e, '/')} className="sidebar-brand sidebar-brand-link">
                         <ChefHat size={24} />
                         <h1 className="sidebar-title">Preciffica</h1>
                     </Link>
@@ -138,6 +162,7 @@ function Layout() {
                                 <li key={item.path}>
                                     <Link
                                         to={item.path}
+                                        onClick={(e) => handleNavClick(e, item.path)}
                                         data-tour={item.tourId}
                                         className={`nav-link ${active ? 'active' : ''}`}
                                     >
@@ -154,6 +179,7 @@ function Layout() {
                     <InstallAppButton />
                     <Link
                         to="/settings"
+                        onClick={(e) => handleNavClick(e, '/settings')}
                         data-tour="nav-settings"
                         className={`nav-link ${isActive('/settings') ? 'active' : ''}`}
                     >
@@ -174,19 +200,33 @@ function Layout() {
                                             {user.email}
                                         </Text>
                                     </Box>
-                                    <Tooltip label="Guia do sistema">
-                                        <ActionIcon
-                                            variant="subtle"
-                                            color="gray"
-                                            size="sm"
-                                            radius="xl"
-                                            aria-label="Rever guia do sistema"
-                                            data-tour="help-tour-trigger"
-                                            onClick={startOnboardingTour}
-                                        >
-                                            <HelpCircle size={15} />
-                                        </ActionIcon>
-                                    </Tooltip>
+                                    <Group gap={4} wrap="nowrap">
+                                        <Tooltip label={colorScheme === 'dark' ? 'Tema claro' : 'Tema escuro'}>
+                                            <ActionIcon
+                                                variant="subtle"
+                                                color="gray"
+                                                size="sm"
+                                                radius="xl"
+                                                aria-label="Alternar tema"
+                                                onClick={() => toggleColorScheme()}
+                                            >
+                                                {colorScheme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+                                            </ActionIcon>
+                                        </Tooltip>
+                                        <Tooltip label="Guia do sistema">
+                                            <ActionIcon
+                                                variant="subtle"
+                                                color="gray"
+                                                size="sm"
+                                                radius="xl"
+                                                aria-label="Rever guia do sistema"
+                                                data-tour="help-tour-trigger"
+                                                onClick={startOnboardingTour}
+                                            >
+                                                <HelpCircle size={15} />
+                                            </ActionIcon>
+                                        </Tooltip>
+                                    </Group>
                                 </Group>
                                 <Button
                                     variant="subtle"
@@ -245,6 +285,7 @@ function Layout() {
                         <Link
                             key={item.path}
                             to={item.path}
+                            onClick={(e) => handleNavClick(e, item.path)}
                             data-tour={item.tourId}
                             className={`mobile-bottom-nav-item ${active ? 'active' : ''}`}
                         >

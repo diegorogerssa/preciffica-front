@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
     Box,
     Button,
@@ -17,6 +17,8 @@ import { notifications } from '@mantine/notifications';
 import { Upload, X } from 'lucide-react';
 import { api, type StoreCategory } from '../services/api';
 import { CategoryIconPicker } from './CategoryIconPicker';
+import { ConfirmModal } from './ConfirmModal';
+import { useRegisterUnsavedChanges } from '../contexts/unsavedChangesDef';
 import { removeLightBackgroundFromPng } from '../utils/pngBackground';
 
 interface CategoryFormModalProps {
@@ -43,6 +45,31 @@ export function CategoryFormModal({
     const [uploadingImage, setUploadingImage] = useState(false);
     const [saving, setSaving] = useState(false);
     const [nameError, setNameError] = useState('');
+    const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
+
+    const isDirty = useMemo(() => {
+        if (!opened) return false;
+        const initName = editingCategory?.name || '';
+        const initMode = editingCategory?.imageUrl ? 'image' : 'icon';
+        const initIcon = editingCategory?.iconKey || 'tag';
+        const initImg = editingCategory?.imageUrl || '';
+        return (
+            name !== initName ||
+            visualMode !== initMode ||
+            iconKey !== initIcon ||
+            imageUrl !== initImg
+        );
+    }, [opened, editingCategory, name, visualMode, iconKey, imageUrl]);
+
+    useRegisterUnsavedChanges('category-modal', isDirty);
+
+    const handleRequestClose = () => {
+        if (isDirty) {
+            setConfirmDiscardOpen(true);
+            return;
+        }
+        onClose();
+    };
 
     useEffect(() => {
         if (!opened) return;
@@ -148,9 +175,10 @@ export function CategoryFormModal({
     };
 
     return (
+        <>
         <Modal
             opened={opened}
-            onClose={onClose}
+            onClose={handleRequestClose}
             title={editingCategory ? 'Editar Categoria' : 'Nova Categoria'}
             centered
             size="md"
@@ -251,7 +279,7 @@ export function CategoryFormModal({
                     )}
 
                     <Group justify="flex-end" mt="sm">
-                        <Button variant="default" onClick={onClose} disabled={saving}>
+                        <Button variant="default" onClick={handleRequestClose} disabled={saving}>
                             Cancelar
                         </Button>
                         <Button type="submit" color="emerald" loading={saving} disabled={uploadingImage}>
@@ -261,5 +289,17 @@ export function CategoryFormModal({
                 </Stack>
             </form>
         </Modal>
+        <ConfirmModal
+            opened={confirmDiscardOpen}
+            onClose={() => setConfirmDiscardOpen(false)}
+            onConfirm={() => {
+                setConfirmDiscardOpen(false);
+                onClose();
+            }}
+            title="Descartar alterações?"
+            message="Você tem alterações não salvas nesta categoria. Se fechar agora, os dados preenchidos serão perdidos."
+            confirmLabel="Descartar"
+        />
+        </>
     );
 }
