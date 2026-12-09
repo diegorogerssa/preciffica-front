@@ -270,6 +270,70 @@ export interface ConfirmSpreadsheetImportRequest {
     globalSettings?: ImportGlobalSettings | null;
 }
 
+export interface CsvFieldAlert {
+    field: string;
+    alertType: 'invalid_number' | 'required_empty' | 'invalid_date' | 'duplicate' | 'nan_value' | string;
+    message: string;
+    originalValue?: string | null;
+}
+
+export interface CsvProductReviewItem {
+    rowNumber: number;
+    status: 'VALIDO' | 'PENDENTE_REVISAO' | string;
+    name?: string | null;
+    packageQuantity?: number | null;
+    price?: number | null;
+    unit: string;
+    duplicateGroupKey?: string | null;
+    alerts: CsvFieldAlert[];
+}
+
+export interface CsvRecipeIngredientReview {
+    rowNumber: number;
+    status: 'VALIDO' | 'PENDENTE_REVISAO' | string;
+    productName?: string | null;
+    packageQuantity?: number | null;
+    price?: number | null;
+    quantityUsed?: number | null;
+    cost?: number | null;
+    alerts: CsvFieldAlert[];
+}
+
+export interface CsvRecipeReviewItem {
+    rowNumber: number;
+    status: 'VALIDO' | 'PENDENTE_REVISAO' | string;
+    name?: string | null;
+    yield?: number | null;
+    cost?: number | null;
+    suggestedPrice?: number | null;
+    hasOriginalNaN: boolean;
+    duplicateGroupKey?: string | null;
+    ingredients: CsvRecipeIngredientReview[];
+    alerts: CsvFieldAlert[];
+}
+
+export interface CsvCashFlowReviewItem {
+    rowNumber: number;
+    status: 'VALIDO' | 'PENDENTE_REVISAO' | string;
+    month?: string | null;
+    date?: string | null;
+    originalDateText?: string | null;
+    description?: string | null;
+    income?: number | null;
+    expense?: number | null;
+    alerts: CsvFieldAlert[];
+}
+
+export interface CsvInspectResult {
+    fileName: string;
+    products: CsvProductReviewItem[];
+    recipes: CsvRecipeReviewItem[];
+    cashFlowEntries: CsvCashFlowReviewItem[];
+    warnings: string[];
+    validCount: number;
+    pendingCount: number;
+}
+
 export interface ConfirmSpreadsheetImportResult {
     productsCreated: number;
     productsUpdated: number;
@@ -363,6 +427,23 @@ export interface RecipeIngredient {
     cost?: number;
 }
 
+export interface RecipeSubRecipe {
+    subRecipeId: number;
+    subRecipeName?: string;
+    factor: number;
+    unitCost?: number;
+    cost?: number;
+    finalWeight?: number;
+}
+
+export interface ExplodedIngredient {
+    productId: number;
+    productName: string;
+    totalQuantity: number;
+    unit: string;
+    totalCost: number;
+}
+
 export interface RecipeImage {
     id?: number;
     url: string;
@@ -391,10 +472,13 @@ export interface Recipe {
     imageUrl?: string | null;
     imagePublicId?: string | null;
     showInCatalog?: boolean;
+    isSubRecipe?: boolean;
     currentIngredientsCost?: number;
     hasOutdatedIngredientCost?: boolean;
     totalSold?: number;
     ingredients?: RecipeIngredient[];
+    subRecipes?: RecipeSubRecipe[];
+    explodedIngredients?: ExplodedIngredient[];
     images?: RecipeImage[];
 }
 
@@ -995,6 +1079,36 @@ class ApiService {
             const refreshed = await this.tryRefreshSession();
             if (refreshed) {
                 return this.inspectSpreadsheet(file, false);
+            }
+        }
+
+        const payload = await response.json().catch(() => null);
+        if (!response.ok || (payload && payload.isSuccess === false)) {
+            throw new Error(extractApiErrorMessage(payload, response.status));
+        }
+        return payload;
+    }
+
+    async inspectCsv(file: File, allowRetry = true): Promise<ApiResponse<CsvInspectResult>> {
+        const formData = new FormData();
+        formData.append('file', file);
+
+        const token = getStoredAccessToken();
+        const headers: Record<string, string> = {};
+        if (token) {
+            headers['Authorization'] = `Bearer ${token}`;
+        }
+
+        const response = await fetch(`${API_BASE_URL}/import/spreadsheet/inspect-csv`, {
+            method: 'POST',
+            headers,
+            body: formData,
+        });
+
+        if (response.status === 401 && allowRetry) {
+            const refreshed = await this.tryRefreshSession();
+            if (refreshed) {
+                return this.inspectCsv(file, false);
             }
         }
 

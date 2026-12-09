@@ -3,13 +3,14 @@ import {
     Button, Card, SimpleGrid, Group, Stack, Text, Title, Box, Badge,
     Modal, TextInput, NumberInput, Textarea, Grid, Divider, Table,
     ActionIcon, FileInput, Image, Loader, Alert, Tooltip, Radio, Switch,
-    Center, Checkbox, Paper
+    Center, Checkbox, Paper, Collapse
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import {
     Plus, ChevronLeft, Save, Trash2, Upload, Pencil, Copy, Search,
     AlertTriangle, RefreshCw, X, Check, Settings as SettingsIcon, Star,
-    ChefHat, Eye, EyeOff, Flame, FolderPlus, Package, Weight, CheckSquare, History
+    ChefHat, Eye, EyeOff, Flame, FolderPlus, Package, Weight, CheckSquare, History,
+    ChevronDown, ChevronUp, ExternalLink
 } from 'lucide-react';
 import { api, type Product, type Recipe, type RecipeImage, type RecipePriceHistoryItem, type StoreCategory, type GlobalSettings } from '../services/api';
 import { getCategoryIconByKey } from '../constants/categoryIcons';
@@ -30,6 +31,37 @@ function formatRecipeWeight(grams?: number): string | null {
 interface SelectedIngredient {
     productId: number;
     quantity: number | string;
+}
+
+interface SelectedSubRecipe {
+    subRecipeId: number;
+    factor: number | string;
+}
+
+function wouldCreateCycleUI(
+    candidateSubId: number,
+    parentRecipeId: number | null,
+    allRecipes: Recipe[],
+): boolean {
+    if (!parentRecipeId) return false;
+    if (candidateSubId === parentRecipeId) return true;
+
+    const byId = new Map<number, Recipe>();
+    for (const r of allRecipes) byId.set(r.id, r);
+
+    const visited = new Set<number>();
+    const queue: number[] = [candidateSubId];
+    while (queue.length > 0) {
+        const current = queue.shift()!;
+        if (current === parentRecipeId) return true;
+        if (visited.has(current)) continue;
+        visited.add(current);
+        const rec = byId.get(current);
+        for (const sr of rec?.subRecipes || []) {
+            if (!visited.has(sr.subRecipeId)) queue.push(sr.subRecipeId);
+        }
+    }
+    return false;
 }
 
 function Recipes() {
@@ -71,10 +103,12 @@ function Recipes() {
     const [ingredientModalOpen, setIngredientModalOpen] = useState(false);
     const [ingredientSearch, setIngredientSearch] = useState('');
     const [pickingProduct, setPickingProduct] = useState<Product | null>(null);
+    const [pickingSubRecipe, setPickingSubRecipe] = useState<Recipe | null>(null);
     const [pickingQty, setPickingQty] = useState<number | string>('');
 
     // Detail modal & delete confirm
     const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
+    const [expandedSubRecipeIds, setExpandedSubRecipeIds] = useState<number[]>([]);
     const [recipeHistory, setRecipeHistory] = useState<RecipePriceHistoryItem[]>([]);
     const [loadingRecipeHistory, setLoadingRecipeHistory] = useState(false);
     const [deleteRecipeId, setDeleteRecipeId] = useState<number | null>(null);
@@ -98,9 +132,11 @@ function Recipes() {
     const [isFeatured, setIsFeatured] = useState<boolean>(false);
     const [recipeImages, setRecipeImages] = useState<RecipeImage[]>([]);
     const [showInCatalog, setShowInCatalog] = useState<boolean>(true);
+    const [isSubRecipe, setIsSubRecipe] = useState<boolean>(false);
     const [uploadingImages, setUploadingImages] = useState(false);
     const [imageError, setImageError] = useState('');
     const [selectedIngredients, setSelectedIngredients] = useState<SelectedIngredient[]>([]);
+    const [selectedSubRecipes, setSelectedSubRecipes] = useState<SelectedSubRecipe[]>([]);
 
     useEffect(() => {
         loadData();
@@ -177,9 +213,11 @@ function Recipes() {
         setIsFeatured(false);
         setRecipeImages([]);
         setShowInCatalog(true);
+        setIsSubRecipe(false);
         setUploadingImages(false);
         setImageError('');
         setSelectedIngredients([]);
+        setSelectedSubRecipes([]);
         setIsDirty(false);
     };
 
@@ -218,12 +256,19 @@ function Recipes() {
         setIsFeatured(recipe.isFeatured ?? false);
         setRecipeImages(normalizeRecipeImages(recipe, false));
         setShowInCatalog(recipe.showInCatalog ?? true);
+        setIsSubRecipe(recipe.isSubRecipe ?? false);
         setUploadingImages(false);
         setImageError('');
         setSelectedIngredients(
             (recipe.ingredients || []).map((i) => ({
                 productId: i.productId,
                 quantity: i.quantity,
+            }))
+        );
+        setSelectedSubRecipes(
+            (recipe.subRecipes || []).map((sr) => ({
+                subRecipeId: sr.subRecipeId,
+                factor: sr.factor,
             }))
         );
         setIsDirty(false);
@@ -246,12 +291,19 @@ function Recipes() {
         setIsFeatured(false);
         setRecipeImages(normalizeRecipeImages(recipe, true));
         setShowInCatalog(recipe.showInCatalog ?? true);
+        setIsSubRecipe(recipe.isSubRecipe ?? false);
         setUploadingImages(false);
         setImageError('');
         setSelectedIngredients(
             (recipe.ingredients || []).map((i) => ({
                 productId: i.productId,
                 quantity: i.quantity,
+            }))
+        );
+        setSelectedSubRecipes(
+            (recipe.subRecipes || []).map((sr) => ({
+                subRecipeId: sr.subRecipeId,
+                factor: sr.factor,
             }))
         );
         setIsDirty(true);
@@ -311,14 +363,23 @@ function Recipes() {
     const finalPriceNum = toNumeric(finalPriceInput);
 
     // Pricing calculations (Planilha 2025 Markup + Yield + GlobalSettings Profit Split)
-    const baseCost = selectedIngredients.reduce((acc, ing) => {
+    const directIngredientsCost = selectedIngredients.reduce((acc, ing) => {
         const prod = products.find((p) => p.id === ing.productId);
         if (!prod || prod.packageQuantity <= 0) return acc;
         return acc + (prod.price / prod.packageQuantity) * toNumeric(ing.quantity);
     }, 0);
 
-    // Automatic approximate recipe weight in grams (g, kg*1000, ml~1g, l*1000, un*unitWeightGrams)
-    const approxWeightGrams = selectedIngredients.reduce((acc, ing) => {
+    const subRecipesCost = selectedSubRecipes.reduce((acc, sr) => {
+        const sub = recipes.find((r) => r.id === sr.subRecipeId);
+        const factor = toNumeric(sr.factor);
+        if (!sub || factor <= 0) return acc;
+        return acc + sub.cost * factor;
+    }, 0);
+
+    const baseCost = directIngredientsCost + subRecipesCost;
+
+    // Automatic approximate recipe weight in grams (direct ingredients + sub-recipes)
+    const directWeightGrams = selectedIngredients.reduce((acc, ing) => {
         const prod = products.find((p) => p.id === ing.productId);
         const qty = toNumeric(ing.quantity);
         if (!prod || qty <= 0) return acc;
@@ -330,6 +391,15 @@ function Recipes() {
         }
         return acc;
     }, 0);
+
+    const subRecipesWeightGrams = selectedSubRecipes.reduce((acc, sr) => {
+        const sub = recipes.find((r) => r.id === sr.subRecipeId);
+        const factor = toNumeric(sr.factor);
+        if (!sub || factor <= 0 || !sub.finalWeight || sub.finalWeight <= 0) return acc;
+        return acc + sub.finalWeight * factor;
+    }, 0);
+
+    const approxWeightGrams = directWeightGrams + subRecipesWeightGrams;
 
     const formatApproxWeight = (grams: number) => {
         if (grams <= 0) return '0 g';
@@ -474,15 +544,24 @@ function Recipes() {
             .filter((p) => !q || p.name.toLowerCase().includes(q));
     }, [products, selectedIngredients, ingredientSearch]);
 
+    const availableSubRecipesForModal = useMemo(() => {
+        const q = ingredientSearch.trim().toLowerCase();
+        return recipes
+            .filter((r) => r.isSubRecipe === true)
+            .filter((r) => !selectedSubRecipes.some((sr) => sr.subRecipeId === r.id))
+            .filter((r) => !wouldCreateCycleUI(r.id, editingRecipeId, recipes))
+            .filter((r) => !q || r.name.toLowerCase().includes(q));
+    }, [recipes, selectedSubRecipes, editingRecipeId, ingredientSearch]);
+
     const openIngredientModal = () => {
         setIngredientSearch('');
         setPickingProduct(null);
+        setPickingSubRecipe(null);
         setPickingQty('');
         setIngredientModalOpen(true);
     };
 
     const handleConfirmAddIngredient = () => {
-        if (!pickingProduct) return;
         const qtyVal = toNumeric(pickingQty);
         if (qtyVal <= 0) {
             notifications.show({
@@ -492,12 +571,34 @@ function Recipes() {
             });
             return;
         }
-        setSelectedIngredients((prev) => [
-            ...prev,
-            { productId: pickingProduct.id, quantity: qtyVal },
-        ]);
+        if (pickingProduct) {
+            setSelectedIngredients((prev) => [
+                ...prev,
+                { productId: pickingProduct.id, quantity: qtyVal },
+            ]);
+            notifications.show({
+                title: 'Ingrediente adicionado',
+                message: `${pickingProduct.name} (${qtyVal} ${pickingProduct.unit || 'g'}) incluído na receita.`,
+                color: 'emerald',
+                autoClose: 2500,
+            });
+        } else if (pickingSubRecipe) {
+            setSelectedSubRecipes((prev) => [
+                ...prev,
+                { subRecipeId: pickingSubRecipe.id, factor: qtyVal },
+            ]);
+            notifications.show({
+                title: 'Sub-receita adicionada',
+                message: `${pickingSubRecipe.name} (${qtyVal}x) incluída na receita.`,
+                color: 'emerald',
+                autoClose: 2500,
+            });
+        } else {
+            return;
+        }
         setIsDirty(true);
         setPickingProduct(null);
+        setPickingSubRecipe(null);
         setPickingQty('');
         setIngredientSearch('');
     };
@@ -538,9 +639,13 @@ function Recipes() {
             imagePublicId: orderedImages[0]?.publicId || undefined,
             images: orderedImages,
             showInCatalog,
+            isSubRecipe,
             ingredients: selectedIngredients
                 .map((i) => ({ productId: i.productId, quantity: toNumeric(i.quantity) }))
                 .filter((i) => i.quantity > 0),
+            subRecipes: selectedSubRecipes
+                .map((sr) => ({ subRecipeId: sr.subRecipeId, factor: toNumeric(sr.factor) }))
+                .filter((sr) => sr.factor > 0),
         };
 
         try {
@@ -850,9 +955,10 @@ function Recipes() {
     }
 
     if (isFormOpen) {
-        const pickingCostPreview =
-            pickingProduct && pickingProduct.packageQuantity > 0
-                ? (pickingProduct.price / pickingProduct.packageQuantity) * toNumeric(pickingQty)
+        const pickingCostPreview = pickingProduct && pickingProduct.packageQuantity > 0
+            ? (pickingProduct.price / pickingProduct.packageQuantity) * toNumeric(pickingQty)
+            : pickingSubRecipe
+                ? pickingSubRecipe.cost * toNumeric(pickingQty)
                 : 0;
 
         return (
@@ -1049,6 +1155,16 @@ function Recipes() {
                                             disabled={!showInCatalog}
                                         />
                                     </SimpleGrid>
+                                    <Switch
+                                        label="Pode ser usada como ingrediente em outras receitas"
+                                        description="Habilita esta receita como sub-receita reutilizável na composição de outras fichas técnicas."
+                                        checked={isSubRecipe}
+                                        onChange={(e) => {
+                                            setIsSubRecipe(e.currentTarget.checked);
+                                            setIsDirty(true);
+                                        }}
+                                        color="violet"
+                                    />
                                     <Divider my="xs" />
                                     <Text fw={600} size="xs" c="dimmed">% Taxas, Lucro & Rendimento da Receita</Text>
                                     <SimpleGrid cols={{ base: 1, sm: 2 }}>
@@ -1134,7 +1250,7 @@ function Recipes() {
 
                             <Card withBorder radius="md" p="lg">
                                 <Group justify="space-between" mb="md" wrap="wrap" gap="sm">
-                                    <Text fw={700} size="sm">2. Ingredientes (Custo)</Text>
+                                    <Text fw={700} size="sm">2. Ingredientes e Sub-receitas (Custo)</Text>
                                     <Button
                                         size="xs"
                                         variant="light"
@@ -1142,14 +1258,14 @@ function Recipes() {
                                         leftSection={<Plus size={15} />}
                                         onClick={openIngredientModal}
                                     >
-                                        Adicionar Ingrediente
+                                        Adicionar Componente
                                     </Button>
                                 </Group>
 
-                                {selectedIngredients.length === 0 ? (
+                                {selectedIngredients.length === 0 && selectedSubRecipes.length === 0 ? (
                                     <Stack align="center" py="md" gap="xs">
                                         <Text size="xs" c="dimmed" ta="center">
-                                            Adicione ingredientes para calcular o custo base desta receita.
+                                            Adicione ingredientes ou sub-receitas para calcular o custo base desta receita.
                                         </Text>
                                     </Stack>
                                 ) : (
@@ -1166,6 +1282,69 @@ function Recipes() {
                                                     </Table.Tr>
                                                 </Table.Thead>
                                                 <Table.Tbody>
+                                                    {selectedSubRecipes.map((sr) => {
+                                                        const sub = recipes.find((r) => r.id === sr.subRecipeId);
+                                                        const factorVal = toNumeric(sr.factor);
+                                                        const subCost = sub ? sub.cost * factorVal : 0;
+                                                        return (
+                                                            <Table.Tr key={`sub-${sr.subRecipeId}`}>
+                                                                <Table.Td>
+                                                                    <Group gap={6} wrap="nowrap">
+                                                                        <Badge size="xs" variant="light" color="violet" style={{ flexShrink: 0 }}>
+                                                                            Sub-receita
+                                                                        </Badge>
+                                                                        <Text size="sm" fw={500} truncate>
+                                                                            {sub?.name || `Sub-receita #${sr.subRecipeId}`}
+                                                                        </Text>
+                                                                    </Group>
+                                                                </Table.Td>
+                                                                <Table.Td>
+                                                                    <Group gap={6} wrap="nowrap">
+                                                                        <NumberInput
+                                                                            size="xs"
+                                                                            w={95}
+                                                                            min={0.01}
+                                                                            max={1000000}
+                                                                            decimalScale={3}
+                                                                            placeholder="1"
+                                                                            decimalSeparator=","
+                                                                            allowedDecimalSeparators={DECIMAL_SEPARATORS}
+                                                                            onPaste={handleDecimalPaste}
+                                                                            inputMode="decimal"
+                                                                            value={sr.factor}
+                                                                            onChange={(val) => {
+                                                                                setSelectedSubRecipes((prev) =>
+                                                                                    prev.map((item) =>
+                                                                                        item.subRecipeId === sr.subRecipeId
+                                                                                            ? { ...item, factor: val }
+                                                                                            : item
+                                                                                    )
+                                                                                );
+                                                                                setIsDirty(true);
+                                                                            }}
+                                                                        />
+                                                                        <Text size="xs" c="dimmed">x</Text>
+                                                                    </Group>
+                                                                </Table.Td>
+                                                                <Table.Td>{formatCurrency(subCost)}</Table.Td>
+                                                                <Table.Td>
+                                                                    <ActionIcon
+                                                                        variant="subtle"
+                                                                        color="red"
+                                                                        aria-label="Remover sub-receita"
+                                                                        onClick={() => {
+                                                                            setSelectedSubRecipes((prev) =>
+                                                                                prev.filter((item) => item.subRecipeId !== sr.subRecipeId)
+                                                                            );
+                                                                            setIsDirty(true);
+                                                                        }}
+                                                                    >
+                                                                        <Trash2 size={14} />
+                                                                    </ActionIcon>
+                                                                </Table.Td>
+                                                            </Table.Tr>
+                                                        );
+                                                    })}
                                                     {selectedIngredients.map((ing) => {
                                                         const prod = products.find((p) => p.id === ing.productId);
                                                         const unit = prod?.unit || 'g';
@@ -1225,6 +1404,70 @@ function Recipes() {
 
                                         {/* Mobile Ingredients Cards (delete always visible, no horizontal scroll) */}
                                         <Stack hiddenFrom="sm" gap="xs">
+                                            {selectedSubRecipes.map((sr) => {
+                                                const sub = recipes.find((r) => r.id === sr.subRecipeId);
+                                                const factorVal = toNumeric(sr.factor);
+                                                const subCost = sub ? sub.cost * factorVal : 0;
+                                                return (
+                                                    <Card key={`sub-${sr.subRecipeId}`} withBorder radius="md" p="xs" bg="#faf5ff">
+                                                        <Group justify="space-between" wrap="nowrap" mb={6}>
+                                                            <Group gap={6} wrap="nowrap" style={{ minWidth: 0 }}>
+                                                                <Badge size="xs" variant="light" color="violet" style={{ flexShrink: 0 }}>
+                                                                    Sub-receita
+                                                                </Badge>
+                                                                <Text fw={600} size="sm" truncate>
+                                                                    {sub?.name || `Sub-receita #${sr.subRecipeId}`}
+                                                                </Text>
+                                                            </Group>
+                                                            <ActionIcon
+                                                                variant="light"
+                                                                color="red"
+                                                                size="md"
+                                                                aria-label="Remover sub-receita"
+                                                                onClick={() => {
+                                                                    setSelectedSubRecipes((prev) =>
+                                                                        prev.filter((item) => item.subRecipeId !== sr.subRecipeId)
+                                                                    );
+                                                                    setIsDirty(true);
+                                                                }}
+                                                            >
+                                                                <Trash2 size={15} />
+                                                            </ActionIcon>
+                                                        </Group>
+                                                        <Group justify="space-between" align="center">
+                                                            <Group gap={6} wrap="nowrap">
+                                                                <NumberInput
+                                                                    size="xs"
+                                                                    w={105}
+                                                                    min={0.01}
+                                                                    max={1000000}
+                                                                    decimalScale={3}
+                                                                    placeholder="1"
+                                                                    decimalSeparator=","
+                                                                    allowedDecimalSeparators={DECIMAL_SEPARATORS}
+                                                                    onPaste={handleDecimalPaste}
+                                                                    inputMode="decimal"
+                                                                    value={sr.factor}
+                                                                    onChange={(val) => {
+                                                                        setSelectedSubRecipes((prev) =>
+                                                                            prev.map((item) =>
+                                                                                item.subRecipeId === sr.subRecipeId
+                                                                                    ? { ...item, factor: val }
+                                                                                    : item
+                                                                            )
+                                                                        );
+                                                                        setIsDirty(true);
+                                                                    }}
+                                                                />
+                                                                <Text size="xs" c="dimmed">x (fator)</Text>
+                                                            </Group>
+                                                            <Text fw={700} size="sm" c="violet.7">
+                                                                {formatCurrency(subCost)}
+                                                            </Text>
+                                                        </Group>
+                                                    </Card>
+                                                );
+                                            })}
                                             {selectedIngredients.map((ing) => {
                                                 const prod = products.find((p) => p.id === ing.productId);
                                                 const unit = prod?.unit || 'g';
@@ -1504,7 +1747,7 @@ function Recipes() {
                 <Modal
                     opened={ingredientModalOpen}
                     onClose={() => setIngredientModalOpen(false)}
-                    title="Adicionar Ingrediente"
+                    title="Adicionar Componente à Receita"
                     centered
                     size="md"
                     lockScroll
@@ -1514,25 +1757,23 @@ function Recipes() {
                 >
                     <Stack gap="md">
                         <TextInput
-                            placeholder="Buscar ingrediente..."
+                            placeholder="Buscar ingrediente ou sub-receita..."
                             leftSection={<Search size={16} />}
                             value={ingredientSearch}
                             onChange={(e) => setIngredientSearch(e.currentTarget.value)}
                         />
 
-                        {availableProductsForModal.length === 0 ? (
+                        {availableProductsForModal.length === 0 && availableSubRecipesForModal.length === 0 ? (
                             <Text size="sm" c="dimmed" ta="center" py="md">
-                                {products.length === selectedIngredients.length
-                                    ? 'Todos os ingredientes cadastrados já foram adicionados.'
-                                    : 'Nenhum ingrediente encontrado.'}
+                                Nenhum ingrediente ou sub-receita elegível encontrado.
                             </Text>
                         ) : (
                             <Stack gap={6}>
                                 <Group justify="space-between" align="center">
                                     <Text size="xs" c="dimmed">
-                                        {availableProductsForModal.length} ingrediente(s) disponível(is)
+                                        {availableSubRecipesForModal.length} sub-receita(s) · {availableProductsForModal.length} ingrediente(s)
                                     </Text>
-                                    {availableProductsForModal.length > 3 && (
+                                    {(availableProductsForModal.length + availableSubRecipesForModal.length) > 3 && (
                                         <Badge size="xs" variant="light" color="gray">
                                             Role para ver mais ↕
                                         </Badge>
@@ -1540,11 +1781,48 @@ function Recipes() {
                                 </Group>
                                 <Box className="modal-scroll-list">
                                     <Stack gap="xs">
+                                        {availableSubRecipesForModal.map((sub) => {
+                                            const isSelected = pickingSubRecipe?.id === sub.id;
+                                            return (
+                                                <Card
+                                                    key={`sub-${sub.id}`}
+                                                    withBorder
+                                                    radius="md"
+                                                    p="xs"
+                                                    style={{
+                                                        cursor: 'pointer',
+                                                        borderColor: isSelected ? '#7c3aed' : undefined,
+                                                        backgroundColor: isSelected ? '#f5f3ff' : '#ffffff',
+                                                    }}
+                                                    onClick={() => {
+                                                        setPickingSubRecipe(sub);
+                                                        setPickingProduct(null);
+                                                        setPickingQty('1');
+                                                    }}
+                                                >
+                                                    <Group justify="space-between" wrap="nowrap">
+                                                        <Box style={{ minWidth: 0 }}>
+                                                            <Group gap={6} wrap="nowrap">
+                                                                <Badge size="xs" variant="light" color="violet" style={{ flexShrink: 0 }}>
+                                                                    Sub-receita
+                                                                </Badge>
+                                                                <Text fw={600} size="sm" truncate>{sub.name}</Text>
+                                                            </Group>
+                                                            <Text size="xs" c="dimmed">
+                                                                Custo base: {formatCurrency(sub.cost)}
+                                                                {sub.finalWeight ? ` • ${formatRecipeWeight(sub.finalWeight)}` : ''}
+                                                            </Text>
+                                                        </Box>
+                                                        {isSelected && <Check size={16} color="#7c3aed" />}
+                                                    </Group>
+                                                </Card>
+                                            );
+                                        })}
                                         {availableProductsForModal.map((prod) => {
                                             const isSelected = pickingProduct?.id === prod.id;
                                             return (
                                                 <Card
-                                                    key={prod.id}
+                                                    key={`prod-${prod.id}`}
                                                     withBorder
                                                     radius="md"
                                                     p="xs"
@@ -1555,12 +1833,18 @@ function Recipes() {
                                                     }}
                                                     onClick={() => {
                                                         setPickingProduct(prod);
+                                                        setPickingSubRecipe(null);
                                                         setPickingQty('');
                                                     }}
                                                 >
                                                     <Group justify="space-between" wrap="nowrap">
                                                         <Box style={{ minWidth: 0 }}>
-                                                            <Text fw={600} size="sm" truncate>{prod.name}</Text>
+                                                            <Group gap={6} wrap="nowrap">
+                                                                <Badge size="xs" variant="light" color="emerald" style={{ flexShrink: 0 }}>
+                                                                    Ingrediente
+                                                                </Badge>
+                                                                <Text fw={600} size="sm" truncate>{prod.name}</Text>
+                                                            </Group>
                                                             <Text size="xs" c="dimmed">
                                                                 {prod.packageQuantity} {prod.unit || 'g'} • {formatCurrency(prod.price)}
                                                             </Text>
@@ -1575,19 +1859,26 @@ function Recipes() {
                             </Stack>
                         )}
 
-                        {pickingProduct && (
+                        {(pickingProduct || pickingSubRecipe) && (
                             <Card withBorder radius="md" p="sm" bg="#f8fafc">
                                 <Stack gap="xs">
-                                    <Text size="xs" fw={700} c="emerald.8">
-                                        Selecionado: {pickingProduct.name}
+                                    <Text size="xs" fw={700} c={pickingSubRecipe ? 'violet.8' : 'emerald.8'}>
+                                        Selecionado: {pickingProduct ? pickingProduct.name : pickingSubRecipe?.name}
                                     </Text>
                                     <Group align="flex-end" wrap="nowrap" gap="sm">
                                         <NumberInput
-                                            label={`Quantidade (${pickingProduct.unit || 'g'})`}
-                                            placeholder="Ex: 100"
-                                            min={0}
+                                            label={
+                                                pickingSubRecipe
+                                                    ? 'Fator / Porção (ex.: 0,5x, 1x, 2x)'
+                                                    : `Quantidade (${pickingProduct?.unit || 'g'})`
+                                            }
+                                            placeholder={pickingSubRecipe ? 'Ex: 0,5' : 'Ex: 100'}
+                                            min={0.001}
+                                            max={1000000}
+                                            decimalScale={3}
                                             decimalSeparator=","
                                             allowedDecimalSeparators={DECIMAL_SEPARATORS}
+                                            onPaste={handleDecimalPaste}
                                             inputMode="decimal"
                                             style={{ flex: 1 }}
                                             value={pickingQty}
@@ -1595,13 +1886,14 @@ function Recipes() {
                                         />
                                         <Box style={{ textAlign: 'right', minWidth: 80 }}>
                                             <Text size="xs" c="dimmed">Custo</Text>
-                                            <Text fw={700} size="sm" c="emerald.7">
+                                            <Text fw={700} size="sm" c={pickingSubRecipe ? 'violet.7' : 'emerald.7'}>
                                                 {formatCurrency(pickingCostPreview)}
                                             </Text>
                                         </Box>
                                     </Group>
                                     <Button
                                         fullWidth
+                                        color={pickingSubRecipe ? 'violet' : 'emerald'}
                                         leftSection={<Plus size={15} />}
                                         onClick={handleConfirmAddIngredient}
                                         disabled={toNumeric(pickingQty) <= 0}
@@ -2470,52 +2762,142 @@ function Recipes() {
                                     <Card withBorder radius="md" p="sm">
                                         <Group justify="space-between" mb="xs">
                                             <Text fw={700} size="sm">
-                                                Ingredientes ({selectedRecipe.ingredients?.length || 0})
+                                                Componentes ({(selectedRecipe.ingredients?.length || 0) + (selectedRecipe.subRecipes?.length || 0)})
                                             </Text>
                                             <Text size="xs" fw={700} c="dimmed">
-                                                Total: {formatCurrency(totalIngredientCost || selectedRecipe.cost || 0)}
+                                                Total: {formatCurrency(
+                                                    (totalIngredientCost + (selectedRecipe.subRecipes || []).reduce((s, sr) => s + (sr.cost || 0), 0))
+                                                    || selectedRecipe.cost
+                                                    || 0
+                                                )}
                                             </Text>
                                         </Group>
-                                        {!selectedRecipe.ingredients || selectedRecipe.ingredients.length === 0 ? (
+                                        {(!selectedRecipe.ingredients || selectedRecipe.ingredients.length === 0)
+                                        && (!selectedRecipe.subRecipes || selectedRecipe.subRecipes.length === 0) ? (
                                             <Text size="xs" c="dimmed">
-                                                Nenhum ingrediente vinculado.
+                                                Nenhum ingrediente ou sub-receita vinculada.
                                             </Text>
                                         ) : (
-                                            <Table verticalSpacing={6} fz="xs">
-                                                <Table.Thead>
-                                                    <Table.Tr>
-                                                        <Table.Th>Insumo</Table.Th>
-                                                        <Table.Th>Qtd.</Table.Th>
-                                                        <Table.Th style={{ textAlign: 'right' }}>Custo (%)</Table.Th>
-                                                    </Table.Tr>
-                                                </Table.Thead>
-                                                <Table.Tbody>
-                                                    {selectedRecipe.ingredients.map((ing) => {
-                                                        const sharePct =
-                                                            totalIngredientCost > 0
-                                                                ? Math.round(((ing.cost || 0) / totalIngredientCost) * 100)
-                                                                : 0;
-                                                        return (
-                                                            <Table.Tr key={ing.productId}>
-                                                                <Table.Td fw={600}>
-                                                                    {ing.productName || `Produto #${ing.productId}`}
-                                                                </Table.Td>
-                                                                <Table.Td c="dimmed">
-                                                                    {ing.quantity} {ing.unit || 'g'}
-                                                                </Table.Td>
-                                                                <Table.Td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                                                                    <Text span fw={700}>
-                                                                        {formatCurrency(ing.cost || 0)}
-                                                                    </Text>{' '}
-                                                                    <Text span fz={11} c="dimmed">
-                                                                        ({sharePct}%)
+                                            <Stack gap="xs">
+                                                {(selectedRecipe.subRecipes || []).map((sr) => {
+                                                    const isExpanded = expandedSubRecipeIds.includes(sr.subRecipeId);
+                                                    const sourceSub = recipes.find((r) => r.id === sr.subRecipeId);
+                                                    const subIngredients = sourceSub?.ingredients || [];
+                                                    return (
+                                                        <Paper key={`detail-sub-${sr.subRecipeId}`} withBorder radius="sm" p="xs" bg="#faf5ff">
+                                                            <Group justify="space-between" wrap="nowrap" gap="xs">
+                                                                <Group gap={6} wrap="nowrap" style={{ minWidth: 0 }}>
+                                                                    <Badge size="xs" variant="light" color="violet" style={{ flexShrink: 0 }}>
+                                                                        Sub-receita
+                                                                    </Badge>
+                                                                    <Text size="xs" fw={700} truncate>
+                                                                        {sr.subRecipeName || `Sub-receita #${sr.subRecipeId}`}
                                                                     </Text>
-                                                                </Table.Td>
+                                                                    <Badge size="xs" variant="outline" color="violet" style={{ flexShrink: 0 }}>
+                                                                        {sr.factor}x
+                                                                    </Badge>
+                                                                </Group>
+                                                                <Group gap={4} wrap="nowrap" style={{ flexShrink: 0 }}>
+                                                                    <Text size="xs" fw={700} c="violet.8">
+                                                                        {formatCurrency(sr.cost || 0)}
+                                                                    </Text>
+                                                                    <ActionIcon
+                                                                        size="xs"
+                                                                        variant="subtle"
+                                                                        color="violet"
+                                                                        aria-label="Inspecionar ingredientes da sub-receita"
+                                                                        onClick={() =>
+                                                                            setExpandedSubRecipeIds((prev) =>
+                                                                                isExpanded
+                                                                                    ? prev.filter((id) => id !== sr.subRecipeId)
+                                                                                    : [...prev, sr.subRecipeId]
+                                                                            )
+                                                                        }
+                                                                    >
+                                                                        {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                                                                    </ActionIcon>
+                                                                    {sourceSub && (
+                                                                        <Tooltip label="Abrir receita original">
+                                                                            <ActionIcon
+                                                                                size="xs"
+                                                                                variant="subtle"
+                                                                                color="gray"
+                                                                                aria-label="Abrir receita original"
+                                                                                onClick={() => {
+                                                                                    setExpandedSubRecipeIds([]);
+                                                                                    setSelectedRecipe(sourceSub);
+                                                                                }}
+                                                                            >
+                                                                                <ExternalLink size={12} />
+                                                                            </ActionIcon>
+                                                                        </Tooltip>
+                                                                    )}
+                                                                </Group>
+                                                            </Group>
+                                                            <Collapse expanded={isExpanded}>
+                                                                <Stack gap={4} mt="xs" pt="xs" style={{ borderTop: '1px dashed #ddd6fe' }}>
+                                                                    {subIngredients.length === 0 ? (
+                                                                        <Text size="11px" c="dimmed">
+                                                                            Sem ingredientes diretos cadastrados nesta sub-receita.
+                                                                        </Text>
+                                                                    ) : (
+                                                                        subIngredients.map((si) => (
+                                                                            <Group key={si.productId} justify="space-between" wrap="nowrap">
+                                                                                <Text size="11px" c="dimmed" truncate>
+                                                                                    • {si.productName} ({Number((si.quantity * sr.factor).toFixed(2))} {si.unit || 'g'})
+                                                                                </Text>
+                                                                                <Text size="11px" fw={600} c="violet.8">
+                                                                                    {formatCurrency((si.cost || 0) * sr.factor)}
+                                                                                </Text>
+                                                                            </Group>
+                                                                        ))
+                                                                    )}
+                                                                </Stack>
+                                                            </Collapse>
+                                                        </Paper>
+                                                    );
+                                                })}
+                                                {(selectedRecipe.ingredients || []).length > 0 && (
+                                                    <Table verticalSpacing={6} fz="xs">
+                                                        <Table.Thead>
+                                                            <Table.Tr>
+                                                                <Table.Th>Insumo</Table.Th>
+                                                                <Table.Th>Qtd.</Table.Th>
+                                                                <Table.Th style={{ textAlign: 'right' }}>Custo (%)</Table.Th>
                                                             </Table.Tr>
-                                                        );
-                                                    })}
-                                                </Table.Tbody>
-                                            </Table>
+                                                        </Table.Thead>
+                                                        <Table.Tbody>
+                                                            {(selectedRecipe.ingredients || []).map((ing) => {
+                                                                const combinedTotal =
+                                                                    totalIngredientCost +
+                                                                    (selectedRecipe.subRecipes || []).reduce((s, sr) => s + (sr.cost || 0), 0);
+                                                                const sharePct =
+                                                                    combinedTotal > 0
+                                                                        ? Math.round(((ing.cost || 0) / combinedTotal) * 100)
+                                                                        : 0;
+                                                                return (
+                                                                    <Table.Tr key={ing.productId}>
+                                                                        <Table.Td fw={600}>
+                                                                            {ing.productName || `Produto #${ing.productId}`}
+                                                                        </Table.Td>
+                                                                        <Table.Td c="dimmed">
+                                                                            {ing.quantity} {ing.unit || 'g'}
+                                                                        </Table.Td>
+                                                                        <Table.Td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                                                                            <Text span fw={700}>
+                                                                                {formatCurrency(ing.cost || 0)}
+                                                                            </Text>{' '}
+                                                                            <Text span fz={11} c="dimmed">
+                                                                                ({sharePct}%)
+                                                                            </Text>
+                                                                        </Table.Td>
+                                                                    </Table.Tr>
+                                                                );
+                                                            })}
+                                                        </Table.Tbody>
+                                                    </Table>
+                                                )}
+                                            </Stack>
                                         )}
                                     </Card>
                                 </Stack>
